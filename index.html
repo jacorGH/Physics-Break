@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Physics Break">
+<meta name="theme-color" content="#0d0b1a">
+<title>Physics Break</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+
+  <div id="layer">
+    <div id="hud" class="hidden">
+      <div id="topbar">
+        <div class="tsc tA"><span id="scA">0</span><small>SYSOP</small></div>
+        <div id="timerBox"><div id="timer">2:30</div><div id="phaseLbl">PREP</div></div>
+        <div class="tsc tB"><span id="scB">0</span><small>GLITCH</small></div>
+      </div>
+      <div id="feed"></div>
+      <div id="objective" class="hidden"><small>OBJECTIVE</small><span id="objTxt"></span><em id="objSec"></em></div>
+      <div id="toasts"></div>
+      <div id="radioLog"></div>
+      <div id="markers"></div>
+      <div id="dmg"></div>
+      <div id="cross"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><b></b></div>
+      <div id="hitm"></div>
+      <div id="scopeOv" class="hidden"></div>
+      <div id="tint"></div>
+      <div id="vitals">
+        <div class="vrow"><span class="vlbl" id="raceIco"></span><div class="bar hp"><div id="hpFill"></div><span id="hpTxt">100</span></div></div>
+        <div class="vrow"><span class="vlbl ess">BW</span><div class="bar ess"><div id="essFill"></div><span id="essTxt">6.0</span></div></div>
+      </div>
+      <div id="ammo" data-btn="swap"><div id="wName">Rifle</div><div id="wAmmo"><b id="mag">28</b><span id="res">/112</span></div><div id="wAlt">tap to swap</div></div>
+      <div id="statusFx"></div>
+      <div id="specLbl" class="hidden"></div>
+      <div id="downOv" class="hidden"><div class="dTitle">DESYNCED</div><div id="downTxt"></div></div>
+
+      <button class="btn round" id="bMenu" data-btn="menu"></button>
+      <button class="btn round" id="bRing" data-btn="ring"></button>
+      <button class="btn" id="bFire" data-btn="fire"></button>
+      <button class="btn" id="bJump" data-btn="jump"></button>
+      <button class="btn" id="bReload" data-btn="reload"></button>
+      <button class="btn sk" id="bSk1" data-btn="sk1"><span class="cd"></span><span class="ic"></span><span class="kc"></span></button>
+      <button class="btn sk" id="bSk2" data-btn="sk2"><span class="cd"></span><span class="ic"></span><span class="kc"></span></button>
+      <button class="btn sk" id="bSk3" data-btn="sk3"><span class="cd"></span><span class="ic"></span><span class="kc"></span></button>
+      <button class="btn" id="bScope" data-btn="scope"></button>
+      <div id="banner" class="hidden"><div class="bT"></div><div class="bS"></div></div>
+    </div>
+    <div id="zones"><div id="zMove">MOVE</div><div class="zd" id="zDead"></div><div id="zLook">LOOK</div></div>
+    <div id="joy"><div id="joyKnob"></div></div>
+  </div>
+
+  <div id="ring" class="hidden"></div>
+
+  <!-- screens -->
+  <section id="sTitle" class="screen">
+    <div class="logo"><div class="lg1">PHYSICS<br>BREAK</div><div class="lg2">Reality has bugs. Use them.</div></div>
+    <label class="nameRow">Your name <input id="nameIn" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div class="menuBtns">
+      <button class="mbtn hot" id="mCampaign">Campaign</button>
+      <button class="mbtn" id="mHost">Host match</button>
+      <button class="mbtn" id="mJoin">Join with code</button>
+      <button class="mbtn" id="mSolo">Practice vs bots</button>
+      <div class="mrow">
+        <button class="mbtn sm" id="mLoadout">Loadout</button>
+        <button class="mbtn sm" id="mSettings">Settings</button>
+        <button class="mbtn sm" id="mHow">How to play</button>
+      </div>
+    </div>
+    <div class="ver" id="verLbl"></div>
+  </section>
+
+  <section id="sJoin" class="screen hidden">
+    <h2>Join a match</h2>
+    <p class="sub">Type the 4-character code your friend texted you.</p>
+    <label class="nameRow">Your name <input id="nameIn2" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div class="codeBoxes"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"></div>
+    <div class="err" id="joinErr"></div>
+    <div class="menuBtns"><button class="mbtn hot" id="jGo">Join</button><button class="mbtn" data-back>Back</button></div>
+  </section>
+
+  <section id="sLobby" class="screen hidden lobby">
+    <div class="lobbyTop">
+      <div class="codeCard" id="codeCard">
+        <div class="ccLbl">MATCH CODE</div>
+        <div class="ccCode" id="lobbyCode">----</div>
+        <div class="ccBtns">
+          <button class="ibtn" id="lText"></button>
+          <button class="ibtn" id="lShare"></button>
+          <button class="ibtn" id="lCopy"></button>
+        </div>
+      </div>
+      <div class="lobbyInfo">
+        <h2 id="lobbyTitle">Lobby</h2>
+        <div class="sub" id="lobbySub"></div>
+      </div>
+    </div>
+    <div class="teams">
+      <div class="teamCol tA"><h3>SYSOP <small>corp security</small></h3><div id="teamA"></div></div>
+      <div class="teamCol tB"><h3>GLITCH <small>street crews</small></h3><div id="teamB"></div></div>
+    </div>
+    <div class="lobbySet" id="lobbySet"></div>
+    <div class="menuBtns row">
+      <button class="mbtn" id="lTeam">Switch team</button>
+      <button class="mbtn" id="lLoadout">Loadout</button>
+      <button class="mbtn hot" id="lStart">Start match</button>
+      <button class="mbtn" id="lLeave">Leave</button>
+    </div>
+  </section>
+
+  <section id="sLoadout" class="screen hidden scroll">
+    <h2>Loadout</h2>
+    <div class="presets" id="presetRow"></div>
+    <h4>Race</h4><div class="cards" id="raceRow"></div>
+    <h4>Primary weapon <small>(everyone also carries the Warden Pistol)</small></h4><div class="cards" id="wpnRow"></div>
+    <h4>Skills <small id="slotInfo"></small></h4>
+    <div class="essMeter" id="essMeter"></div>
+    <div class="cards skills" id="skRow"></div>
+    <div class="menuBtns row"><button class="mbtn hot" id="loSave">Done</button></div>
+  </section>
+
+  <section id="sSettings" class="screen hidden">
+    <h2>Settings</h2>
+    <div class="setGrid">
+      <label>Look sensitivity <input type="range" id="setSens" min="0.3" max="2.5" step="0.05"></label>
+      <label>Move zone width <input type="range" id="setZone" min="0.28" max="0.46" step="0.01"></label>
+      <label>Button size <input type="range" id="setBtn" min="0.8" max="1.3" step="0.05"></label>
+      <label>Always show touch zones <input type="checkbox" id="setZones"></label>
+      <label>Aim assist (touch) <input type="checkbox" id="setAim"></label>
+      <label>Invert look up/down <input type="checkbox" id="setInv"></label>
+      <label>Graphics <select id="setQ"><option value="0">Battery saver</option><option value="1">Balanced</option><option value="2">Sharp</option><option value="3">Max</option></select></label>
+      <label>Volume <input type="range" id="setVol" min="0" max="1" step="0.05"></label>
+      <label>Show FPS / ping <input type="checkbox" id="setFps"></label>
+    </div>
+    <div class="menuBtns row"><button class="mbtn hot" data-back>Done</button></div>
+  </section>
+
+  <section id="sHow" class="screen hidden scroll">
+    <h2>How to play</h2>
+    <div class="how" id="howBody"></div>
+    <div class="menuBtns row"><button class="mbtn hot" data-back>Got it</button></div>
+  </section>
+
+  <section id="sBoard" class="screen hidden scroll">
+    <h2>Campaign</h2>
+    <div class="sub">Short missions, secrets to find, par times to beat. Play them in order.</div>
+    <label class="nameRow">Difficulty <select id="diffSel"><option value="casual">Casual</option><option value="standard">Standard</option><option value="hardcore">Hardcore</option></select></label>
+    <div id="boardList"></div>
+    <div class="menuBtns row"><button class="mbtn" data-back>Back</button></div>
+  </section>
+
+  <section id="sBrief" class="screen hidden dim">
+    <div class="briefEp" id="briefEp"></div>
+    <h2 id="briefName"></h2>
+    <div class="briefText" id="briefText"></div>
+    <div class="briefGoals" id="briefGoals"></div>
+    <div class="sub" id="briefTools"></div>
+    <div class="menuBtns row"><button class="mbtn hot" id="briefGo">Start mission</button><button class="mbtn" id="briefBack">Back</button></div>
+  </section>
+
+  <section id="sTally" class="screen hidden dim">
+    <div class="briefEp" id="tallyEp"></div>
+    <h2>Mission complete</h2>
+    <div class="medal" id="tallyMedal"></div>
+    <div class="scoreboard" id="tallyBoard"></div>
+    <div class="sub" id="tallyNext"></div>
+    <div class="menuBtns row"><button class="mbtn hot" id="tallyBoardBtn">Mission board</button><button class="mbtn" id="tallyAgain">Play again</button></div>
+  </section>
+
+  <section id="sPause" class="screen hidden dim">
+    <h2>Paused</h2>
+    <div class="scoreboard" id="pauseBoard"></div>
+    <div class="menuBtns row">
+      <button class="mbtn hot" id="pResume">Resume</button>
+      <button class="mbtn" id="pRestart">Restart mission</button>
+      <button class="mbtn" id="pLoadout">Loadout</button>
+      <button class="mbtn" id="pSettings">Settings</button>
+      <button class="mbtn" id="pLeave">Leave match</button>
+    </div>
+  </section>
+
+  <section id="sResults" class="screen hidden dim">
+    <h2 id="resTitle">Match over</h2>
+    <div class="sub" id="resSub"></div>
+    <div class="scoreboard" id="resBoard"></div>
+    <div class="menuBtns row">
+      <button class="mbtn hot" id="rAgain">Play again</button>
+      <button class="mbtn" id="rLobby">Back to lobby</button>
+      <button class="mbtn" id="rLeave">Leave</button>
+    </div>
+  </section>
+
+  <section id="sBusy" class="screen hidden dim"><div class="spinner"></div><div id="busyTxt">Connecting…</div><div class="menuBtns"><button class="mbtn" id="busyCancel">Cancel</button></div></section>
+  <section id="sFatal" class="screen hidden dim"><h2>Disconnected</h2><div class="sub" id="fatalTxt"></div><div class="menuBtns"><button class="mbtn hot" id="fatalOk">Back to menu</button></div></section>
+  <div id="rotate" class="hidden"><div class="rotIco" id="rotIco"></div><div>Turn your phone sideways to play</div></div>
+  <div id="fps"></div>
+</div>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
