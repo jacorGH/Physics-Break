@@ -29,13 +29,18 @@ The key art (`art/keyart.jpg`, also the app icon) is the reference for every vis
 - Body types differ by silhouette (Stock, Stretch, Squash, Upscale), never by fantasy features.
 
 ## Weapons
-- Chunky light-gunmetal bodies with cyan glow strips on both sides and a small holographic sight.
-- Muzzle flashes are bright orange-white, as in the key art.
+- Chunky gunmetal bodies with cyan glow strips and a glowing side slot, and a hexagonal holographic sight with a cyan reticle.
+- Muzzle flashes are bright orange-white stars, and they light the walls around the shooter.
+
+## Explosions and physics toys
+- Red barrels with a yellow hazard label. Blasts are a white flash, an orange fireball, dark smoke, sparks, flying debris and a scorch mark.
+- People caught in a blast tumble head over heels through the air, like the leaping soldier in the key art.
 
 ## Surfaces and light
 - Floors read as slightly wet (a soft highlight), with yellow hazard lines near doors and gates.
 - Daytime maps use a strong warm sun and blue sky light. Interiors (labs) use cool panel lights. Caves use colored crystal light.
-- Keep the shapes low-poly and readable. All textures are drawn in code, so nothing depends on downloaded art.
+- Keep the shapes low-poly and readable. Textures come from code (`makeTextures` in `js/render.js`) and from the art sheets in `art/` (`tex/` lab tiles, `city/` street pack, `icons/` pickups). Everything ships in the repo, nothing is downloaded.
+- Bright things glow softly (the Glow setting): neon, cyan strips, flashes, fire.
 
 ## Avoid
 - Purple-only neon night scenes as the default look. Night maps are fine, but they should still use the palette above.

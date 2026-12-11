@@ -69,10 +69,13 @@ function btnPress(name, down) {
 }
 
 const JOY_R = 58;
+// when the touch actually happened (not when a busy frame got round to handling it), so gestures still
+// work on a slow phone; falls back to performance.now() if the browser's event clock looks different
+function evNow(e) { const t = e.timeStamp, p = performance.now(); return t > 0 && Math.abs(p - t) < 2000 ? t : p; }
 function onStart(e) {
   if (!enabled) return;
   usingTouch = true;
-  const now = performance.now();
+  const now = evNow(e);
   for (const t of e.changedTouches) {
     const btnEl = t.target.closest && t.target.closest('[data-btn]');
     const rec = { id: t.identifier, sx: t.clientX, sy: t.clientY, x: t.clientX, y: t.clientY, t0: now, role: null, btn: null, cand: false };
@@ -107,7 +110,7 @@ function onStart(e) {
 }
 function onMove(e) {
   if (!enabled) return;
-  const now = performance.now();
+  const now = evNow(e);
   for (const t of e.changedTouches) {
     const rec = touches.get(t.identifier);
     if (!rec) continue;
@@ -166,7 +169,7 @@ function onEnd(e) {
     if (gesture && (gesture.a === rec.id || gesture.b === rec.id)) endGesture();
     if (rec.role === 'joy' && joy && joy.id === rec.id) { joy = null; st.mx = st.mz = 0; if (joyEl) joyEl.style.display = 'none'; }
     if (rec.btn) { rec.el.classList.remove('on'); btnPress(rec.btn, false); }
-    if (rec.role === 'look' && performance.now() - rec.t0 < 220 && Math.hypot(rec.x - rec.sx, rec.y - rec.sy) < 10 && inputHooks.onTapLook) inputHooks.onTapLook();
+    if (rec.role === 'look' && evNow(e) - rec.t0 < 220 && Math.hypot(rec.x - rec.sx, rec.y - rec.sy) < 10 && inputHooks.onTapLook) inputHooks.onTapLook();
   }
   if (e.cancelable) e.preventDefault();
 }

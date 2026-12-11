@@ -5,6 +5,7 @@ import { moveBody, resolveStuck, rayWorld, rayAABB, hasLOS, overlapsAny, groundA
 import * as R from './render.js';
 import { sfx } from './audio.js';
 import { botThink, initNav } from './bots.js';
+import { resetProps, stepProps, damageProp, ragdollProps, rayProps, propSnap, applyPropSnap, smoothProps } from './props.js';
 
 const BOT_NAMES = ['Rook', 'Vex', 'Kestrel', 'Moth', 'Jinx', 'Talon', 'Echo', 'Wren', 'Cinder', 'Sable', 'Quill', 'Nyx'];
 const D2R = Math.PI / 180;
@@ -30,6 +31,7 @@ export class Game {
     this.settings = { teamSize: 4, fill: true, rtw: RULES.roundsToWin, diff: 'normal', map: MAP.id };
     this.art = { st: 'home', x: ARTIFACT_HOME.x, y: ARTIFACT_HOME.y, z: ARTIFACT_HOME.z, carrier: null, t: 0 };
     this.totems = []; this.fields = [];
+    this.props = []; // explosive barrels (js/props.js)
     this.nextFx = 1;
     this.snapT = 0; this.stT = 0;
     this.peerToId = new Map();
@@ -68,7 +70,7 @@ export class Game {
       ess: 6, essMax: 6, essT: 0, phaseT: 0, levT: 0, dashT: 0, dashDir: v3(), cds: {}, carry: false,
       slot: 'p', ammo: { p: { mag: 0, res: 0 }, s: { mag: 0, res: 0 } }, fireCd: 0, reloadT: 0, scoped: false, swapT: 0,
       flags: 0, seq: 0, rpos: v3(), rvel: v3(), ryaw: 0, rpitch: 0, buf: [],
-      stats: { k: 0, d: 0, r: 0, x: 0 }, char: null, bot: isBot ? {} : null, stepT: 0, fallV: 0,
+      stats: { k: 0, d: 0, r: 0, x: 0 }, char: null, bot: isBot ? {} : null, stepT: 0, fallV: 0, launchT: 0,
     };
     this.applyLoadout(p);
     this.players.set(id, p);
@@ -197,6 +199,7 @@ export class Game {
         if (tg) this.applyDamage(tg, Math.min(200, +m.d || 0), p, m.w, false, !!m.hs);
         break;
       }
+      case 'hitp': { const b = this.props.find(x => x.id === m.id); if (b) damageProp(this, b, Math.min(120, +m.d || 0), p.id, m.dir ? { x: +m.dir[0] || 0, z: +m.dir[1] || 0 } : null); break; }
       case 'cast': this.hostCast(p, m.s, m); break;
       case 'lo': {
         const lo = sanitizeLoadout(m.lo);
@@ -264,6 +267,7 @@ export class Game {
         me.vel.x += m.v[0]; me.vel.y = Math.max(me.vel.y, 0) + m.v[1]; me.vel.z += m.v[2];
         me.onGround = false;
         if (m.cl) { me.levT = 0; }
+        if (m.l) me.launchT = 1.6; // tumbling through the air (camera wobble + flailing body for everyone else)
         break;
       }
       case 'hurt': {
@@ -303,6 +307,7 @@ export class Game {
     }
     this.totems = m.tt.map(t => ({ id: t[0], x: t[1], y: t[2], z: t[3], team: t[4], t: t[5] }));
     this.fields = m.fl.map(f => ({ id: f[0], x: f[1], y: f[2], z: f[3], team: f[4], t: f[5] }));
+    applyPropSnap(this, m.pr);
   }
 
   snapshot() {
@@ -313,6 +318,7 @@ export class Game {
       ps: [...this.players.values()].map(p => [p.id, r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r2(p.yaw), r2(p.pitch), Math.round(p.hp), p.st, p.flags, p.slot, p.maxHp]),
       tt: this.totems.map(t => [t.id, r2(t.x), r2(t.y), r2(t.z), t.team, r2(t.t)]),
       fl: this.fields.map(f => [f.id, r2(f.x), r2(f.y), r2(f.z), f.team, r2(f.t)]),
+      pr: propSnap(this.props),
     };
   }
 
@@ -329,6 +335,7 @@ export class Game {
     this.ph = 'prep'; this.phT = RULES.prepTime;
     this.art = { st: 'home', x: ARTIFACT_HOME.x, y: ARTIFACT_HOME.y, z: ARTIFACT_HOME.z, carrier: null, t: 0 };
     this.totems = []; this.fields = [];
+    resetProps(this);
     for (const t of [0, 1]) {
       const list = this.teamPlayers(t);
       list.forEach((p, i) => this.spawnPlayer(p, SPAWNS[t][i % SPAWNS[t].length]));
@@ -528,8 +535,9 @@ export class Game {
           if (!hasLOS({ x: pos.x, y: pos.y + 1.2, z: pos.z }, { x: e.pos.x, y: e.pos.y + 1, z: e.pos.z })) continue;
           this.applyDamage(e, sk.dmg, p, 'ragdoll', true, false);
           const k = 13 * (1 - dist / sk.range * 0.4);
-          this.impulse(e, [dx / dist * k, 5.5, dz / dist * k], true);
+          this.impulse(e, [dx / dist * k, 5.5, dz / dist * k], true, true);
         }
+        ragdollProps(this, p, pos, d, sk.range);
         this.fx({ k: 'cast', id: p.id, s, p: [pos.x, pos.y, pos.z], d: [d.x, 0, d.z] });
         return;
       }
@@ -549,11 +557,12 @@ export class Game {
         this.fx({ k: 'cast', id: p.id, s, p: m.p, q: m.q }, p.isBot || p.id === this.localId ? null : p.id);
     }
   }
-  impulse(e, v, cancelLev) {
-    if (e.enemy) { e.vel.x += v[0]; e.vel.y = Math.max(e.vel.y, 0) + v[1]; e.vel.z += v[2]; e.stunT = 0.8; return; }
-    if (e.id === this.localId) this.onLocalMsg({ t: 'imp', v, cl: cancelLev });
-    else if (e.isBot) { e.vel.x += v[0]; e.vel.y = Math.max(e.vel.y, 0) + v[1]; e.vel.z += v[2]; e.onGround = false; if (cancelLev) e.levT = 0; }
-    else this.toPlayer(e.id, { t: 'imp', v, cl: cancelLev });
+  // push someone; launch = big hit that sends them tumbling (barrels, Ragdoll)
+  impulse(e, v, cancelLev, launch) {
+    if (e.enemy) { e.vel.x += v[0]; e.vel.y = Math.max(e.vel.y, 0) + v[1]; e.vel.z += v[2]; e.stunT = launch ? 1.2 : 0.8; e.onGround = false; if (launch) e.launchT = 1.6; return; }
+    if (e.id === this.localId) this.onLocalMsg({ t: 'imp', v, cl: cancelLev, l: launch ? 1 : 0 });
+    else if (e.isBot) { e.vel.x += v[0]; e.vel.y = Math.max(e.vel.y, 0) + v[1]; e.vel.z += v[2]; e.onGround = false; if (cancelLev) e.levT = 0; if (launch) e.launchT = 1.6; }
+    else this.toPlayer(e.id, { t: 'imp', v, cl: cancelLev, l: launch ? 1 : 0 });
   }
 
   // ---------------- actor simulation (local player + bots) ----------------
@@ -570,6 +579,7 @@ export class Game {
     if (p.phaseT > 0) p.phaseT -= dt;
     if (p.levT > 0) p.levT -= dt;
     if (p.dashT > 0) p.dashT -= dt;
+    if (p.launchT > 0) { p.launchT -= dt; if (p.onGround && p.launchT < 1.35) p.launchT = 0; }
     if (wasPhased && p.phaseT <= 0) this.endPhase(p, isLocal);
     p.essT -= dt;
     if (p.essT <= 0) p.ess = Math.min(p.essMax, p.ess + RACES[p.lo.race].essRegen * dt);
@@ -579,7 +589,7 @@ export class Game {
       if (p.phaseT > 0) { p.phaseT = 0; this.endPhase(p, isLocal); if (isLocal) this.ui.toast('A Hotfix knocked you out of Clip'); }
       if (p.levT > 0) p.levT = 0;
     }
-    if (p.st !== 0) { p.vel.x = p.vel.z = 0; p.phaseT = 0; p.levT = 0; p.scoped = false; this.computeFlags(p); return; }
+    if (p.st !== 0) { p.vel.x = p.vel.z = 0; p.phaseT = 0; p.levT = 0; p.launchT = 0; p.scoped = false; this.computeFlags(p); return; }
 
     // movement
     const race = RACES[p.lo.race];
@@ -629,7 +639,8 @@ export class Game {
   }
 
   computeFlags(p) {
-    p.flags = (p.phaseT > 0 ? 1 : 0) | (p.levT > 0 ? 2 : 0) | (p.carry ? 4 : 0) | (p.scoped ? 8 : 0) | (p.dashT > 0 ? 16 : 0) | (p.reloadT > 0 ? 64 : 0);
+    // flag bits: 1 Clip, 2 Lowgrav, 4 carrying the key, 8 scoped, 16 Overclock dash, 64 reloading, 128 launched (tumbling)
+    p.flags = (p.phaseT > 0 ? 1 : 0) | (p.levT > 0 ? 2 : 0) | (p.carry ? 4 : 0) | (p.scoped ? 8 : 0) | (p.dashT > 0 ? 16 : 0) | (p.reloadT > 0 ? 64 : 0) | (p.launchT > 0 ? 128 : 0);
   }
 
   endPhase(p, isLocal) {
@@ -724,7 +735,7 @@ export class Game {
     let spread = (p.scoped && w.scopedSpread != null) ? w.scopedSpread : w.spread;
     spread = spread * (smart ? 0.55 : 1) + w.moveSpread * Math.min(1, hs / 6) * (p.scoped ? 0.3 : 1) + (p.onGround || p.levT > 0 ? 0 : 1.5);
     if (p.isBot) spread += p.bot.aimErr || 0;
-    const ends = [], hits = new Map();
+    const ends = [], hits = new Map(), propHits = new Map();
     // basis
     const up = Math.abs(dir.y) > 0.95 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
     let rx = dir.y * up.z - dir.z * up.y, ry = dir.z * up.x - dir.x * up.z, rz = dir.x * up.y - dir.y * up.x;
@@ -735,10 +746,13 @@ export class Game {
       let dx = dir.x + (rx * Math.cos(a) + ux * Math.sin(a)) * r, dy = dir.y + (ry * Math.cos(a) + uy * Math.sin(a)) * r, dz = dir.z + (rz * Math.cos(a) + uz * Math.sin(a)) * r;
       const L = Math.hypot(dx, dy, dz); dx /= L; dy /= L; dz /= L;
       const d = { x: dx, y: dy, z: dz };
-      const tw = rayWorld(o.x, o.y, o.z, dx, dy, dz, 150);
+      let tw = rayWorld(o.x, o.y, o.z, dx, dy, dz, 150);
+      const pb = rayProps(this.props, o, d, tw);
+      if (pb) tw = pb.t; // barrels stop bullets
       const hp = this.rayPlayers(o, d, tw, p);
       const t = hp ? hp.t : tw;
-      ends.push([r2(o.x + dx * t), r2(o.y + dy * t), r2(o.z + dz * t), hp ? 1 : 0]);
+      ends.push([r2(o.x + dx * t), r2(o.y + dy * t), r2(o.z + dz * t), hp ? 1 : pb ? 2 : 0]);
+      if (!hp && pb) propHits.set(pb.b, (propHits.get(pb.b) || 0) + w.dmg);
       if (hp && hp.q.team !== p.team) {
         const [f0, f1, fmin] = w.falloff;
         const fo = t <= f0 ? 1 : t >= f1 ? fmin : 1 - (t - f0) / (f1 - f0) * (1 - fmin);
@@ -754,6 +768,10 @@ export class Game {
     if (isLocal) { R.vmFire(false); this.ui.fired(wid); }
     if (this.camp && !p.enemy) this.camp.noise(p.pos, 20);
     for (const [q, h] of hits) this.claimHit(p, q, h.d, h.hs, wid);
+    for (const [b, dmg] of propHits) {
+      if (this.isHost) damageProp(this, b, dmg, p.id, dir);
+      else this.send({ t: 'hitp', id: b.id, d: Math.round(dmg), dir: [r2(dir.x), r2(dir.z)] });
+    }
   }
 
   melee(p, isLocal) {
@@ -869,11 +887,15 @@ export class Game {
         // muzzle origin: for me, near the right hand; for others, their gun
         let ox = e.o[0], oy = e.o[1] - 0.18, oz = e.o[2];
         if (mine) { const f = fwd(p.yaw, p.pitch); const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw); ox += f.x * 0.6 + rx * 0.2; oy += f.y * 0.6 - 0.05; oz += f.z * 0.6 + rz * 0.2; }
-        else if (p.rpos) { ox = p.rpos.x; oy = p.rpos.y + p.h * 0.78; oz = p.rpos.z; R.burst(ox, oy, oz, 0xffc070, 2, 0.5, 0.35, 0.06); }
+        else if (p.rpos) {
+          ox = p.rpos.x; oy = p.rpos.y + p.h * 0.78; oz = p.rpos.z; R.burst(ox, oy, oz, 0xffc070, 2, 0.5, 0.35, 0.06);
+          const me = this.me; if (me && Math.hypot(me.pos.x - ox, me.pos.z - oz) < 22) R.muzzleLight(ox, oy, oz);
+        }
         const col = TEAMS[p.team].color === 0x35d6ff ? 0x9ae8ff : 0xffc08a;
         for (const en of e.e || []) {
           if (Math.random() < (w.pellets > 1 ? 0.5 : 1)) R.tracer(ox, oy, oz, en[0], en[1], en[2], col);
-          if (en[3]) R.burst(en[0], en[1], en[2], 0xff5a5a, 3, 2, 0.18, 0.2);
+          if (en[3] === 1) R.burst(en[0], en[1], en[2], 0xff5a5a, 3, 2, 0.18, 0.2);
+          else if (en[3] === 2) { R.burst(en[0], en[1], en[2], 0xffb040, 5, 4, 0.12, 0.25, 9); sfx('clang', { x: en[0], y: en[1], z: en[2] }, 0.5); }
           else R.burst(en[0], en[1], en[2], 0xfff0c0, 2, 2.5, 0.12, 0.18, 6);
         }
         sfx(w.sound, mine ? null : { x: e.o[0], y: e.o[1], z: e.o[2] }, mine ? 0.55 : 0.9);
@@ -913,7 +935,7 @@ export class Game {
         const q = v.id === this.localId ? v.pos : v.rpos;
         R.burst(q.x, q.y + 1, q.z, 0xff4444, 14, 3, 0.3, 0.6, 5);
         sfx('down', isMe(v.id) ? null : q, 0.8);
-        const wn = e.w === 'ragdoll' ? 'Ragdoll' : (WEAPONS[e.w] ? WEAPONS[e.w].short : '');
+        const wn = e.w === 'ragdoll' ? 'Ragdoll' : e.w === 'barrel' ? 'Barrel' : (WEAPONS[e.w] ? WEAPONS[e.w].short : '');
         this.ui.feed(a ? `<b style="color:${TEAMS[a.team].css}">${esc(a.name)}</b> <span class="fw">${wn}${e.hs ? ' ◎' : ''}</span> <b style="color:${TEAMS[v.team].css}">${esc(v.name)}</b>` : `<b style="color:${TEAMS[v.team].css}">${esc(v.name)}</b> went down`);
         if (isMe(e.v)) this.ui.downed(a ? a.name : null);
         break;
@@ -943,6 +965,14 @@ export class Game {
         break;
       }
       case 'rphase': this.ui.phase(e); break;
+      case 'boom': {
+        const [x, y, z] = e.p;
+        R.explosion(x, y, z);
+        sfx('boom', { x, y, z }, 1.2);
+        const me = this.me;
+        if (me && this.ui.shake) { const d = Math.hypot(me.pos.x - x, me.pos.y - y, me.pos.z - z); this.ui.shake(Math.max(0, 1 - d / 22) * 0.9); }
+        break;
+      }
     }
   }
 
@@ -964,6 +994,7 @@ export class Game {
       }
       if (this.campaign) { if (this.camp) this.camp.update(dt); this.tickEffects(dt); }
       else this.hostRules(dt);
+      if (this.campaign || this.ph === 'prep' || this.ph === 'live' || this.ph === 'end') stepProps(this, dt);
       if (this.mode === 'host') {
         const now = performance.now(), quiet = (this.ph === 'lobby' || this.ph === 'over') ? 30000 : 15000;
         for (const [peerId, id] of this.peerToId) {
@@ -981,6 +1012,7 @@ export class Game {
       }
     }
     this.interpolate(dt);
+    if (!this.isHost) smoothProps(this, dt);
   }
 
   interpolate(dt) {
@@ -1014,7 +1046,7 @@ export class Game {
     if (this.camp) this.camp.destroy();
     for (const p of this.players.values()) R.removeCharacter(p.char);
     this.players.clear();
-    R.syncTotems([]); R.syncFields([]);
+    R.syncTotems([]); R.syncFields([]); R.syncProps([], 0);
   }
 }
 

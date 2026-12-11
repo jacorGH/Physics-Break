@@ -90,6 +90,8 @@ const SFX = {
   click(d, t) { tone(d, t, 0.03, 1500, 1200, 'sine', 0.12); },
   ring(d, t) { tone(d, t, 0.08, 880, 1320, 'sine', 0.12); },
   tick(d, t) { tone(d, t, 0.04, 1000, 1000, 'square', 0.08); },
+  boom(d, t) { noise(d, t, 1.1, 900, 40, 'lowpass', 0.7, 1.6); tone(d, t, 0.6, 70, 28, 'sine', 0.9, 0.004); noise(d, t, 0.25, 3000, 600, 'bandpass', 0.6, 0.6); noise(d, t + 0.08, 0.9, 400, 60, 'lowpass', 0.5, 0.5); },
+  clang(d, t) { tone(d, t, 0.18, 1650, 1500, 'triangle', 0.14); tone(d, t, 0.12, 2900, 2600, 'sine', 0.06); },
 };
 
 export function sfx(name, pos = null, vol = 1) {

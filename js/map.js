@@ -101,6 +101,9 @@ function buildShrine() {
     [-6, 3.2, 0], [6, 3.2, 0], [0, 4.6, 0], [-20, 2.5, 14], [20, 2.5, -14], [-20, 2.5, -14], [20, 2.5, 14],
     [-10, 5.2, 18.5], [10, 5.2, 18.5], [-10, 5.2, -18.5], [10, 5.2, -18.5], [-29, 5.5, 0], [29, 5.5, 0],
   ]);
+  // explosive barrels (js/props.js), point-mirrored so both teams get the same toys
+  const half = [[-12.9, 2.6], [-9.3, -3.4], [-15.0, 10.6], [-22.8, 14.4], [-6.2, 14.2], [-2.0, -7.5]];
+  MAP.barrels = [...half, ...half.map(([x, z]) => [-x, -z])];
   MAP.grid = null;
 }
 
@@ -176,12 +179,16 @@ function buildCave() {
   PREP_LINE[0] = -22.6; PREP_LINE[1] = 22.6;
   setArr(LANTERNS, []);
   MAP.grid = grid; MAP.cell = CELL; MAP.x0 = x0; MAP.z0 = z0; MAP.floor = FLOOR; MAP.ceil = CEIL; MAP.lowCeil = LOWCEIL;
+  // explosive barrels on open floor cells of the left half, mirrored left-right
+  const cellXZ = (i, j) => [x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL];
+  const half = [[10, 10], [12, 3], [6, 17], [13, 13], [15, 4]].map(([i, j]) => cellXZ(i, j));
+  MAP.barrels = [...half, ...half.map(([x, z]) => [-x, z])];
 }
 
 export function setMap(id) {
   if (!MAP_LIST.find(m => m.id === id)) id = 'shrine';
   BOXES.length = 0; B = BOXES;
-  MAP.cells = []; MAP.doors = [];
+  MAP.cells = []; MAP.doors = []; MAP.barrels = [];
   if (id === 'cave') buildCave(); else buildShrine();
   MAP.id = id; MAP.theme = id; MAP.name = MAP_LIST.find(m => m.id === id).name;
   MAP.version = (MAP.version || 0) + 1;
@@ -191,6 +198,7 @@ export function setMap(id) {
 // #  wall          .  floor          |  -  thin glitch wall (Clip through it)
 // c  console (cover)                 r  crate (cover)
 // R  red security door (needs the red access token)     o  glowing stasis tube (solid)
+// x  explosive barrel (a physics prop, not a wall: it can be pushed, shot and thrown)
 // Every other character is floor with something on it; the mission script decides what.
 const MISSION_STRUCT = new Set(['#', '|', '-', 'c', 'r', 'R', 'o']);
 export function setMissionMap(def) {
@@ -207,9 +215,10 @@ export function setMissionMap(def) {
     for (let a = 0; a < h; a++) for (let k = 0; k < w; k++) used[j + a][i + k] = true;
     box(cx(i), 0, cz(j), cx(i + w), CEIL + 0.5, cz(j + h), 'labwall');
   }
-  MAP.cells = []; MAP.doors = [];
+  MAP.cells = []; MAP.doors = []; MAP.barrels = [];
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const ch = grid[j][i], mx = cx(i) + C / 2, mz = cz(j) + C / 2;
+    if (ch === 'x') { MAP.barrels.push([mx, mz]); continue; }
     if (ch === '|') box(mx - 0.25, 0, mz - C / 2, mx + 0.25, CEIL + 0.5, mz + C / 2, 'glitchwall');
     else if (ch === '-') box(mx - C / 2, 0, mz - 0.25, mx + C / 2, CEIL + 0.5, mz + 0.25, 'glitchwall');
     else if (ch === 'c') box(mx - 0.6, 0, mz - 0.45, mx + 0.6, 1.1, mz + 0.45, 'console');

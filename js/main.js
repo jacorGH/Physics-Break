@@ -19,7 +19,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('pb_' + k, JSON.stringify(v)); } catch (e) { /* */ } },
 };
 
-const S = Object.assign({ sens: 1, aim: true, inv: false, q: 1, vol: 0.8, fps: false, zone: 0.38, btn: 1, zones: false, map: 'shrine', diff: 'standard' }, store.get('settings', {}));
+const S = Object.assign({ sens: 1, aim: true, inv: false, q: 1, glow: true, vol: 0.8, fps: false, zone: 0.38, btn: 1, zones: false, map: 'shrine', diff: 'standard' }, store.get('settings', {}));
 const profile = {
   name: store.get('name', 'Ghost' + Math.floor(Math.random() * 90 + 10)),
   lo: sanitizeLoadout(store.get('loadout', PRESETS[0])),
@@ -27,7 +27,7 @@ const profile = {
 
 let game = null, net = null;
 let overlay = null, menuScreen = 'sTitle', lastPh = null;
-const view = { kick: 0, aimEnemy: null, spectating: null, specIdx: 0, orbit: 0, pendingCast: null, lastWeapon: null, lastSlot: null };
+const view = { kick: 0, shake: 0, aimEnemy: null, spectating: null, specIdx: 0, orbit: 0, pendingCast: null, lastWeapon: null, lastSlot: null };
 
 // ---------------- UI bridge for the game ----------------
 const ui = {
@@ -38,6 +38,7 @@ const ui = {
   hurt: (a) => hud.hurt(a, game && game.me),
   radio: (n, t, c, at) => hud.radio(n, t, c, at),
   fired: (wid) => { view.kick += (WEAPONS[wid].recoil || 0) * 0.006; },
+  shake: (a) => { view.shake = Math.min(1.2, view.shake + a); },
   downed: (by) => { hud.toast(by ? `Desynced by ${by}` : 'You desynced', 'bad'); if (isRingOpen()) closeRing(); },
   skillUsed: () => {},
   rosterChanged: () => { if (!overlay && game && (game.ph === 'lobby')) renderLobby(); if (overlay === 'sResults' || (game && game.ph === 'over')) renderResults(); },
@@ -404,8 +405,12 @@ function updateCamera(dt, inp) {
   if (me.st === 0) {
     view.kick = Math.max(0, view.kick - dt * 0.5);
     view.kick *= Math.pow(0.0005, dt);
-    cam.position.set(me.pos.x, me.pos.y + me.h * 0.9, me.pos.z);
-    cam.rotation.set(me.pitch + view.kick, me.yaw, 0);
+    // explosion shake, and a wobble while you're launched through the air
+    view.shake = Math.max(0, view.shake - dt * 1.8);
+    const sh = view.shake * view.shake, jit = () => (Math.random() - 0.5) * sh;
+    const tumble = me.launchT > 0 ? Math.min(1, me.launchT) : 0;
+    cam.position.set(me.pos.x + jit() * 0.12, me.pos.y + me.h * 0.9 + jit() * 0.12, me.pos.z + jit() * 0.12);
+    cam.rotation.set(me.pitch + view.kick + jit() * 0.07, me.yaw + jit() * 0.07, Math.sin(game.time * 8) * 0.12 * tumble + jit() * 0.05);
     const w = WEAPONS[game.weaponOf(me)];
     let fov = me.scoped ? w.scope : R.baseFov + (me.dashT > 0 ? 8 : 0) + (me.phaseT > 0 ? 4 : 0);
     R.setFov(R.camera.fov + (fov - R.camera.fov) * Math.min(1, dt * 14));
@@ -481,6 +486,7 @@ function syncWorld(dt) {
   R.updatePads(ct);
   R.syncTotems(game.totems);
   R.syncFields(game.fields);
+  R.syncProps(game.props, dt);
 }
 
 // ---------------- main loop ----------------
@@ -572,6 +578,8 @@ function howHtml() {
   <b>Clip</b> — walk through thin walls and objects; bullets pass through you. Thick walls and doors stop you. Flickering walls are the obvious ones.<br>
   <b>Lowgrav</b> — float for 6s; hold Jump to rise. · <b>Warp</b> — skip 9m through walls.<br>
   <b>Rollback</b>, <b>Ragdoll</b>, <b>Checkpoint</b>, <b>Overclock</b> (dash), <b>Lock-On</b> (accuracy), <b>Debug View</b> (see enemies through walls), <b>Hotfix</b> (patches an area so exploits stop working).
+  <h3>Red barrels</h3>
+  Shoot one and it bursts a moment later: it hurts and launches everyone close by (you too) and sets off other barrels. Clip makes you immune. <b>Ragdoll</b> a barrel to throw it: it blows up when it hits a wall, the floor or an enemy. Walk into one to shove it into place.
   <h3>Builds</h3>
   Stock (4 skill slots) · Stretch (fast, heals quickly) · Squash (resists exploits) · Upscale (150 health, thick skin).`;
 }
@@ -644,11 +652,12 @@ function bindUI() {
   const setSync = () => {
     S.sens = +$('setSens').value; S.aim = $('setAim').checked; S.inv = $('setInv').checked; S.vol = +$('setVol').value; S.fps = $('setFps').checked;
     const q = +$('setQ').value; if (q !== S.q) { S.q = q; R.setQuality(q); }
+    S.glow = $('setGlow').checked; R.setGlow(S.glow);
     S.zone = +$('setZone').value; S.btn = +$('setBtn').value; S.zones = $('setZones').checked;
     setZones(S.zone); relayout(); flashZones(2.5);
     setVolume(S.vol); store.set('settings', S);
   };
-  ['setSens', 'setAim', 'setInv', 'setQ', 'setVol', 'setFps', 'setZone', 'setBtn', 'setZones'].forEach(id => $(id).addEventListener('input', setSync));
+  ['setSens', 'setAim', 'setInv', 'setQ', 'setGlow', 'setVol', 'setFps', 'setZone', 'setBtn', 'setZones'].forEach(id => $(id).addEventListener('input', setSync));
   $('rotIco').innerHTML = icon('reload');
   window.addEventListener('resize', () => { R.resize(); relayout(); });
   window.addEventListener('orientationchange', () => setTimeout(() => { R.resize(); relayout(); }, 300));
@@ -662,13 +671,14 @@ function flashZones(sec) { zonesT = Math.max(zonesT, sec); }
 function relayout() { const sa = readSafeArea(); layoutButtons(S.btn, sa); layoutZones(); }
 function openSettings() {
   $('setZone').value = S.zone; $('setBtn').value = S.btn; $('setZones').checked = S.zones;
-  $('setSens').value = S.sens; $('setAim').checked = S.aim; $('setInv').checked = S.inv; $('setQ').value = S.q; $('setVol').value = S.vol; $('setFps').checked = S.fps;
+  $('setSens').value = S.sens; $('setAim').checked = S.aim; $('setInv').checked = S.inv; $('setQ').value = S.q; $('setGlow').checked = S.glow; $('setVol').value = S.vol; $('setFps').checked = S.fps;
   loReturn = overlay; openOverlay('sSettings');
 }
 
 function boot() {
   setMap(S.map);
   R.initRender($('c'));
+  R.setGlow(S.glow);
   R.setQuality(S.q);
   setVolume(S.vol);
   initInput($('layer'));

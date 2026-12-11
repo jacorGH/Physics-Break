@@ -48,6 +48,11 @@ svg{width:100%;height:100%}
 @keyframes fadeout2{0%{opacity:1}100%{opacity:0}}
 #tint{position:absolute;inset:0;pointer-events:none;transition:background .2s}
 #tint.clip{background:repeating-linear-gradient(0deg,rgba(58,216,255,.07) 0 2px,transparent 2px 6px),radial-gradient(ellipse at center,rgba(58,216,255,.04) 40%,rgba(58,160,255,.42) 100%);box-shadow:inset 6px 0 0 rgba(255,61,154,.35),inset -6px 0 0 rgba(58,216,255,.35)}
+#tint.clip::before,#tint.clip::after{content:'';position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen}
+#tint.clip::before{background:repeating-linear-gradient(180deg,transparent 0 41px,rgba(58,216,255,.28) 41px 43px,transparent 43px 97px,rgba(255,61,154,.22) 97px 98px,transparent 98px 151px);animation:clipScan .9s steps(9) infinite}
+#tint.clip::after{background:linear-gradient(90deg,rgba(255,61,154,.32),transparent 9%,transparent 91%,rgba(58,216,255,.32)),linear-gradient(180deg,transparent 30%,rgba(58,216,255,.18) 30.4%,transparent 31%,transparent 62%,rgba(255,61,154,.16) 62.3%,transparent 62.8%);animation:clipJit .35s steps(3) infinite}
+@keyframes clipScan{from{background-position:0 0}to{background-position:0 151px}}
+@keyframes clipJit{0%{transform:translateX(0)}33%{transform:translateX(-3px)}66%{transform:translateX(4px)}100%{transform:translateX(0)}}
 #tint.hurt{background:radial-gradient(ellipse at center,transparent 45%,rgba(255,30,40,.45) 100%)}
 #tint.field{background:radial-gradient(ellipse at center,transparent 45%,rgba(255,200,60,.3) 100%)}
 #scopeOv{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0,transparent 32vh,#000 32.5vh)}

@@ -1,9 +1,9 @@
 // Bump VERSION on every push so installed copies pick up the update.
-const VERSION = 'physicsbreak-v0.6.0';
+const VERSION = 'physicsbreak-v0.7.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/main.js', 'js/game.js', 'js/render.js', 'js/physics.js', 'js/map.js', 'js/data.js', 'js/net.js',
-  'js/input.js', 'js/ring.js', 'js/hud.js', 'js/bots.js', 'js/audio.js', 'js/icons.js', 'js/campaign.js',
+  'js/input.js', 'js/ring.js', 'js/hud.js', 'js/bots.js', 'js/audio.js', 'js/icons.js', 'js/campaign.js', 'js/props.js',
   'vendor/three.module.min.js', 'vendor/peerjs.min.js',
   'icons/icon-180.png', 'art/keyart.jpg',
   'art/city/f_alley.jpg', 'art/city/f_banner.jpg', 'art/city/f_door.jpg', 'art/city/f_door2.jpg', 'art/city/f_neon.jpg', 'art/city/f_shutter.jpg', 'art/city/f_sysop.jpg', 'art/city/f_windows.jpg', 'art/city/g1.jpg', 'art/city/g2.jpg', 'art/city/g3.jpg', 'art/city/n_arrow.png', 'art/city/n_cube.png', 'art/city/n_cyan.png', 'art/city/n_pink.png', 'art/city/n_tri.png', 'art/city/p_ac.png', 'art/city/p_barrel_b.png', 'art/city/p_barrel_r.png', 'art/city/p_barrier.png', 'art/city/p_bench.png', 'art/city/p_bollard_b.png', 'art/city/p_bollard_r.png', 'art/city/p_cone.png', 'art/city/p_crate.png', 'art/city/p_dumpster.png', 'art/city/p_hydrant.png', 'art/city/p_trash.png', 'art/city/p_wetsign.png', 'art/city/s_arrow.jpg', 'art/city/s_chev.jpg', 'art/city/s_cross.jpg', 'art/city/s_curb.jpg', 'art/city/s_diag.jpg', 'art/city/s_grille.jpg', 'art/city/s_hazard.jpg', 'art/city/s_hazroad.jpg', 'art/city/s_lanes.jpg', 'art/city/s_manhole.jpg', 'art/city/s_moss.jpg', 'art/city/s_panel.jpg', 'art/city/s_plate.jpg', 'art/city/s_tactile.jpg', 'art/city/s_tile.jpg', 'art/city/s_vent.jpg', 'art/city/s_wet.jpg',

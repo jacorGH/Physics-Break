@@ -1,5 +1,5 @@
 // Physics Break — all tuning numbers live here.
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 export const TITLE = 'PHYSICS BREAK';
 export const TAGLINE = 'Reality has bugs. Use them.';
 
@@ -69,6 +69,13 @@ export const RADIO = [
 ];
 
 export const MOVE = { speed: 6.2, accel: 60, airAccel: 14, jump: 7.2, gravity: 20, step: 0.56, dash: 17, dashTime: 0.17 };
+// Explosive barrels (js/props.js). Shoot one to light it; it bursts after a short fuse, hurts and launches
+// everyone in range, and sets off nearby barrels. Ragdoll a barrel and it flies like a grenade that pops on impact.
+export const BARREL = {
+  hp: 30, r: 0.36, h: 1.0, gravity: 20, friction: 5, bulletPush: 0.9,
+  fuse: 0.32, radius: 6, dmg: 120, push: 15, lift: 8, chainDmg: 60, respawn: 30,
+  throwSpeed: 16, throwLift: 4.5, armTime: 2.5,
+};
 export const RULES = { prepTime: 6, roundTime: 150, endTime: 5, bleedTime: 12, artifactReturn: 20, carrySpeed: 0.8, extractTime: 3, padR: 2.4, pickupR: 1.6, roundsToWin: 3, resHp: 0.6 };
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const PEER_PREFIX = 'physicsbreak-v1-';

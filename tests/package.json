@@ -1,0 +1,6 @@
+{
+  "name": "physics-break-tests",
+  "private": true,
+  "description": "Local PeerJS server used only by the automated two-player test",
+  "dependencies": { "peer": "^1.0.2" }
+}

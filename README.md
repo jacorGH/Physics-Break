@@ -17,13 +17,22 @@ The plaza map uses the street texture pack in `art/city/`: `s_*` surface tiles (
 
 Walls you can Clip through use the normal wall texture with glitch static breaking through in blocks and tears, so they blend in but still read as Clip-able.
 
+## Physics toys (v0.7)
+- **Red barrels** sit on every map. Shoot one: it lights, bursts a moment later, hurts and launches everyone nearby (you too), and sets off barrels close to it. Clip makes you immune.
+- **Ragdoll** throws barrels in front of you; a thrown barrel bursts when it hits a wall, the floor or an enemy.
+- **Launched** people tumble head over heels and the camera wobbles until they land.
+- **Glow effects** (Settings) add the soft light bloom from the key art. Turn them off, or pick Battery saver graphics, if a phone runs hot.
+
+## For developers (and AI helpers)
+`AGENTS.md` is the full build guide: how the code is laid out, the rules that keep the game working offline and in sync over P2P, and step-by-step recipes for adding weapons, skills, maps, missions and props.
+
 ## Put it on GitHub Pages
 1. Create a repository named `physics-break` and push this whole folder to it, keeping the folders as they are.
 2. In the repository, open **Settings → Pages**, set **Source** to **Deploy from a branch**, choose **main** and **/ (root)**, and save.
 3. Open `https://<your-username>.github.io/physics-break/` on your iPhone.
 4. For full-screen play, tap **Share → Add to Home Screen** and launch it from the icon.
 
-Every time you push an update, raise `VERSION` in `sw.js` (for example `physicsbreak-v0.4.1`), so installed copies refresh.
+Every time you push an update, raise `VERSION` in `sw.js` (for example `physicsbreak-v0.7.1`), so installed copies refresh.
 
 Saved settings, loadouts and campaign medals start fresh under the new name; that's expected.
 
@@ -45,6 +54,7 @@ Missions are drawn as text grids in `js/campaign.js` (2 m per character), so a l
 | `r` | crate (cover) |
 | `R` | red security door |
 | `o` | glowing stasis tube (solid, Clip-able) |
+| `x` | explosive red barrel (a physics prop: shoot it, shove it, Ragdoll it) |
 | `S` | player start |
 | `E` | exit lift |
 | `C` | checkpoint |

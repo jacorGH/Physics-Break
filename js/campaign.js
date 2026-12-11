@@ -6,6 +6,7 @@ import { findPath, initNav } from './bots.js';
 import { WEAPONS } from './data.js';
 import * as R from './render.js';
 import { sfx } from './audio.js';
+import { resetProps } from './props.js';
 
 const HANDLER = 'PATCH-ME-NOT';
 const HANDLER_CSS = '#ff6ad5';
@@ -29,21 +30,21 @@ const M1 = {
     '#$.|S.###.e..h################',
     '#.b|..###c..a.#####......#..##',
     '####--#####.#######.c..k.|.$##',
-    '#......T.........##......#b.##',
+    '#......T.........##..x...#b.##',
     '#................##..d...#####',
     '###############..##......#####',
     '###############..##..V...#####',
     '###############C.####.########',
     '########.................#####',
-    '########......o.....d.r..#.h##',
+    '########......o....xd.r..#.h##',
     '########...cc............|$.##',
     '########.....d.....cc....#.a##',
     '########.........h.......#####',
-    '########..re......o...e..#...#',
+    '########..rex.....o...e..#...#',
     '########.................#..d#',
     '################R#########.E.#',
     '#########...c...U....a.c.....#',
-    '#########.....h....c....e..e.#',
+    '#########.....h....c....ex.e.#',
     '##########################...#',
     '##############################',
   ],
@@ -109,6 +110,7 @@ export class Campaign {
     this.done = false; this.deadT = 0; this.msgQ = []; this.doorMsgT = 0; this.nextId = 1;
     setMissionMap(def);
     R.buildWorld(); initNav(true);
+    resetProps(game); // explosive barrels from the grid's 'x' cells
     const cell = (ch) => MAP.cells.find(c => c.ch === ch);
     const S = cell('S');
     this.checkpoint = { x: S.x, z: S.z, yaw: def.startYaw || 0 };
@@ -155,7 +157,7 @@ export class Campaign {
       stats: { k: 0, d: 0, r: 0, x: 0 }, lo: { race: 'stock', skills: [] },
       state: 'idle', home: { x: c.x, z: c.z }, row: c.j, seeT: 0, lostT: 0, lastSeen: null,
       fireCd: 0.5 + Math.random(), burst: 0, burstCd: 0, path: null, pathT: 0, think: Math.random() * 0.2,
-      onGround: true, stunT: 0, strafe: 1, strafeT: 0, deadT: 0, bob: Math.random() * 6,
+      onGround: true, stunT: 0, launchT: 0, strafe: 1, strafeT: 0, deadT: 0, bob: Math.random() * 6,
     };
     e.rpos = e.pos; e.rvel = e.vel; e.ryaw = e.yaw; e.rpitch = 0;
     e.vis = type === 'drone' ? R.makeDrone() : R.makeCharacter({ lo: { race: 'stock' }, team: 0, name: ' ' });
@@ -252,7 +254,7 @@ export class Campaign {
     if (ch === 'C' && !this.fired.has('C@' + key)) {
       this.fired.add('C@' + key);
       this.checkpoint = { x: me.pos.x, z: me.pos.z, yaw: me.yaw };
-      g.ui.toast('Checkpoint saved', 'good'); sfx('totem', null, 0.5);
+      g.ui.toast('Checkpoint saved', 'good'); sfx('checkpoint', null, 0.5);
     }
     const tr = def.triggers[ch];
     if (tr && !this.fired.has(ch)) {
@@ -274,6 +276,12 @@ export class Campaign {
         this.doorMsgT = this.time + 4;
         g.ui.toast('Locked: needs the red access token', 'bad'); sfx('denied');
       }
+    }
+    // first time a barrel is in sight: the handler explains the toy
+    if (!this.fired.has('_barrel')) {
+      const eye = { x: me.pos.x, y: me.pos.y + 1.6, z: me.pos.z };
+      const b = g.props.find(b => b.st === 0 && Math.hypot(b.pos.x - me.pos.x, b.pos.z - me.pos.z) < 11 && hasLOS(eye, { x: b.pos.x, y: b.pos.y + 0.6, z: b.pos.z }));
+      if (b) { this.fired.add('_barrel'); this.msgQ.push({ t: this.time + 0.6, text: 'See that red barrel? Sysop stores coolant in it. Shoot it next to their goons. Or Ragdoll it at them, it pops on impact.' }); }
     }
     // exit
     if (ch === 'E' && MAP.doors.every(d => d.open) && me.pos.y < 1) this.finish();
@@ -298,7 +306,16 @@ export class Campaign {
       if (e.type === 'drone') {
         if (!e.onGround) { e.vel.y -= 20 * dt; moveBody(e, dt, false); e.yaw += dt * 8; }
         R.updateDrone(e.vis, e, dt);
-      } else R.updateCharacter(e.vis, e, dt, { visible: true, enemy: true, showTag: false, xray: false });
+      } else {
+        // bodies keep flying after a blast, then drop
+        if (!e.onGround || e.launchT > 0) {
+          e.vel.y -= 20 * dt; moveBody(e, dt, false);
+          if (e.launchT > 0) e.launchT -= dt;
+          if (e.onGround) { e.vel.x *= 0.6; e.vel.z *= 0.6; if (e.launchT < 1.35) e.launchT = 0; }
+        }
+        e.flags = e.launchT > 0 && !e.onGround ? 128 : 0;
+        R.updateCharacter(e.vis, e, dt, { visible: true, enemy: true, showTag: false, xray: false });
+      }
       return;
     }
     const eye = { x: e.pos.x, y: e.pos.y + (e.type === 'drone' ? 0.3 : 1.6), z: e.pos.z };
@@ -352,6 +369,8 @@ export class Campaign {
     e.pitch = e.sees ? Math.atan2(chest.y - eye.y, dist) : 0;
     e.ryaw = e.yaw; e.rpitch = e.pitch;
     // physics
+    if (e.launchT > 0) { e.launchT -= dt; if (e.onGround && e.launchT < 1.35) e.launchT = 0; }
+    e.flags = e.launchT > 0 ? 128 : 0;
     if (e.stunT > 0) { e.stunT -= dt; wantX = wantZ = 0; }
     const sp = T.speed;
     const k = Math.min(1, dt * (e.stunT > 0 ? 1 : 8));
