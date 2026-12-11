@@ -11,6 +11,8 @@ Two ways to play:
 ## Art direction
 The key art (`art/keyart.jpg`, also the app icon) sets the look: a bright, solid, industrial world where the rules visibly break. See `ART_DIRECTION.md` for the palette, motifs and rules.
 
+Mission levels are textured from your art sheets: wall, ceiling, floor, door, crate and glitch tiles live in `art/tex/` (256 px JPGs cut from the texture atlas, plus the SYSOP logo, the GLITCH graffiti and the city window from the prop sheets). Pickup icons live in `art/icons/`. To restyle a tile, replace the file with one of the same name.
+
 ## Put it on GitHub Pages
 1. Create a repository named `physics-break` and push this whole folder to it, keeping the folders as they are.
 2. In the repository, open **Settings → Pages**, set **Source** to **Deploy from a branch**, choose **main** and **/ (root)**, and save.
@@ -38,6 +40,7 @@ Missions are drawn as text grids in `js/campaign.js` (2 m per character), so a l
 | `c` | console (cover) |
 | `r` | crate (cover) |
 | `R` | red security door |
+| `o` | glowing stasis tube (solid, Clip-able) |
 | `S` | player start |
 | `E` | exit lift |
 | `C` | checkpoint |

@@ -1,5 +1,5 @@
 // Physics Break — all tuning numbers live here.
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 export const TITLE = 'PHYSICS BREAK';
 export const TAGLINE = 'Reality has bugs. Use them.';
 

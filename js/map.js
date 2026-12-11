@@ -190,9 +190,9 @@ export function setMap(id) {
 // ---------------- Campaign missions: lab-style text grids (2m cells, floor at 0) ----------------
 // #  wall          .  floor          |  -  thin glitch wall (Clip through it)
 // c  console (cover)                 r  crate (cover)
-// R  red security door (needs the red access token)
+// R  red security door (needs the red access token)     o  glowing stasis tube (solid)
 // Every other character is floor with something on it; the mission script decides what.
-const MISSION_STRUCT = new Set(['#', '|', '-', 'c', 'r', 'R']);
+const MISSION_STRUCT = new Set(['#', '|', '-', 'c', 'r', 'R', 'o']);
 export function setMissionMap(def) {
   BOXES.length = 0; B = BOXES;
   const grid = def.grid, NZ = grid.length, NX = grid[0].length, C = 2, CEIL = def.ceil || 4.5;
@@ -214,6 +214,7 @@ export function setMissionMap(def) {
     else if (ch === '-') box(mx - C / 2, 0, mz - 0.25, mx + C / 2, CEIL + 0.5, mz + 0.25, 'glitchwall');
     else if (ch === 'c') box(mx - 0.6, 0, mz - 0.45, mx + 0.6, 1.1, mz + 0.45, 'console');
     else if (ch === 'r') box(mx - 0.7, 0, mz - 0.7, mx + 0.7, 1.4, mz + 0.7, 'crate');
+    else if (ch === 'o') box(mx - 0.75, 0, mz - 0.75, mx + 0.75, CEIL + 0.5, mz + 0.75, 'tube');
     else if (ch === 'R') { box(cx(i), 0, cz(j), cx(i) + C, CEIL + 0.5, cz(j) + C, 'door_red'); MAP.doors.push({ key: 'red', box: B[B.length - 1], x: mx, z: mz, open: false }); }
     if (ch !== '#' && !MISSION_STRUCT.has(ch) && ch !== '.') MAP.cells.push({ ch, i, j, x: mx, z: mz });
   }
@@ -223,6 +224,7 @@ export function setMissionMap(def) {
   SPAWNS[0] = []; SPAWNS[1] = [];
   MAP.grid = grid; MAP.cell = C; MAP.x0 = x0; MAP.z0 = z0; MAP.floor = 0; MAP.ceil = CEIL; MAP.lowCeil = CEIL;
   MAP.id = def.id; MAP.theme = 'lab'; MAP.name = def.name; MAP.lights = def.lights || [];
+  MAP.floorLogos = def.floorLogos || []; MAP.envAt = def.envAt || null;
   MAP.version = (MAP.version || 0) + 1;
 }
 setMap('shrine');

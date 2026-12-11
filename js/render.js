@@ -242,6 +242,7 @@ function buildBoxes() {
   const AMP = 0.32;
   for (const b of BOXES) {
     if (b[6].startsWith('door') || b[6] === 'glitchwall') continue; // drawn on their own (they animate)
+    if (MAP.theme === 'lab' && ['labwall', 'labceil', 'console', 'crate', 'tube'].includes(b[6])) continue; // art tiles in buildLabDecor
     const def = MATS[b[6]] || MATS.stone;
     const key = def.t;
     (groups[key] ||= { pos: [], nor: [], uv: [], col: [] });
@@ -659,84 +660,147 @@ function buildCaveDecor() {
   }
 }
 
-// ---------------- lab missions ----------------
+// ---------------- lab missions (textures from the art sheets in art/tex) ----------------
 const doorMeshes = new Map();
-const glitchMats = [];
+const ART = {};
+const artManager = new THREE.LoadingManager();
+function artTex(name, dir = 'tex', ext = 'jpg') {
+  const key = dir + '/' + name;
+  if (!ART[key]) {
+    const t = new THREE.TextureLoader(artManager).load(`art/${dir}/${name}.${ext}`);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    ART[key] = t;
+  }
+  return ART[key];
+}
+export const LAB_TILES = ['w_stripe', 'w_vent', 'w_slots', 'w_hatch', 'w_yellow', 'w_oct', 'w_plain', 'w_quad', 'w_x', 'w_cross', 'w_plain2', 'w_inset',
+  'c_dark', 'light', 'light2', 'vent_strip', 'strip', 'strip_y', 'p_slot', 'p_cyan', 'p_oct', 'door_bars', 'door_red', 'screen',
+  'hazard', 'crate_or', 'crate_dk', 'p_light', 'grate', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'logo_sysop', 'graffiti', 'window'];
+function preloadArt() { for (const t of LAB_TILES) artTex(t); for (const i of ['health', 'ammo', 'bandwidth', 'key', 'shield']) artTex(i, 'icons', 'png'); }
+
+const LOWER = ['w_stripe', 'w_vent', 'w_slots', 'w_hatch', 'w_quad', 'p_slot', 'w_plain', 'p_cyan', 'w_stripe', 'w_quad'];
+const UPPER = ['w_plain', 'w_x', 'w_cross', 'w_inset', 'w_oct', 'w_plain2', 'w_quad', 'w_plain', 'p_oct'];
+const GLOWING = new Set(['p_cyan', 'p_light', 'screen', 'door_bars']);
+function hashCell(i, j, k = 0) { let h = Math.imul(i * 73856093 ^ j * 19349663 ^ k * 83492791, 2654435761); return (h >>> 0) % 1000; }
+
+let labFloorMat = null, envRT = null, envAt = null;
 function buildLabDecor() {
-  const grid = MAP.grid, C = MAP.cell, NZ = grid.length, NX = grid[0].length;
+  const grid = MAP.grid, C = MAP.cell, NZ = grid.length, NX = grid[0].length, H = MAP.ceil;
   const at = (i, j) => (j < 0 || i < 0 || j >= NZ || i >= NX) ? '#' : grid[j][i];
   const center = (i, j) => [MAP.x0 + (i + 0.5) * C, MAP.z0 + (j + 0.5) * C];
-  doorMeshes.clear(); glitchMats.length = 0;
-  // glitch walls: solid-looking but flickering with static, the hint that Clip works here
-  const scanMat = glitchOverlayMat();
-  const wallMat = new THREE.MeshLambertMaterial({ map: TEX.panel, color: 0x9ab4c8 });
-  const labDebris = [];
-  glitchMats.push(scanMat);
-  for (const b of BOXES) {
-    if (b[6] !== 'glitchwall') continue;
-    const w = b[3] - b[0], h = Math.min(b[4], MAP.ceil) - b[1], d = b[5] - b[2];
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-    m.position.set((b[0] + b[3]) / 2, b[1] + h / 2, (b[2] + b[5]) / 2); WG.add(m);
-    const o = new THREE.Mesh(tiledBox(w + 0.04, h, d + 0.04), scanMat);
-    o.position.copy(m.position); WG.add(o);
-    for (let k = 0; k < 2; k++) labDebris.push({ k: 'cube', x: m.position.x + rnd(-0.9, 0.9), y: rnd(2.2, MAP.ceil - 0.6), z: m.position.z + rnd(-0.9, 0.9), s: rnd(0.12, 0.25) });
-    anims.push(() => { o.position.x = m.position.x + (Math.random() < 0.08 ? (Math.random() - 0.5) * 0.08 : 0); });
-  }
-  floatingDebris(labDebris);
-  // security doors
-  for (const d of MAP.doors) {
-    const b = d.box, h = Math.min(b[4], MAP.ceil) - b[1];
-    const g = new THREE.Group();
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(b[3] - b[0] - 0.05, h, b[5] - b[2] - 0.05), new THREE.MeshLambertMaterial({ map: TEX.metal, color: 0x7a2a32 }));
-    g.add(slab);
-    for (const y of [-0.8, 0, 0.8]) { const st = new THREE.Mesh(new THREE.BoxGeometry(b[3] - b[0] + 0.02, 0.12, b[5] - b[2] + 0.02), new THREE.MeshBasicMaterial({ color: 0xff4a5a })); st.position.y = y; g.add(st); }
-    g.position.set((b[0] + b[3]) / 2, b[1] + h / 2, (b[2] + b[5]) / 2);
-    WG.add(g); doorMeshes.set(b, g);
-    const lamp = glowAt(g.position.x, MAP.ceil - 0.4, g.position.z, 0xff3040, 2.2, 0.8);
-    anims.push(() => { lamp.material.opacity = d.open ? 0 : 0.4 + 0.4 * Math.sin(clock.t * 6); });
-  }
-  // ceiling light panels and Sysop-cyan wall strips (merged)
-  const panels = [], strips = [];
+  doorMeshes.clear();
+  // quads grouped by texture -> one mesh per texture
+  const Q = {};
+  const quad = (key, a, b, c, d, n, uv = [0, 0, 1, 0, 1, 1, 0, 1]) => {
+    const G = (Q[key] ||= { pos: [], nor: [], uv: [] });
+    for (const [p, k] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { G.pos.push(p[0], p[1], p[2]); G.nor.push(n[0], n[1], n[2]); G.uv.push(uv[k * 2], uv[k * 2 + 1]); }
+  };
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let special = 0;
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const ch = at(i, j); if (ch === '#') continue;
     const [x, z] = center(i, j);
-    if ((i + j) % 2 === 0 && ch !== 'R') panels.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, MAP.ceil - 0.02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), new THREE.Vector3(1, 1, 1)) });
-    for (const [dx, dz, ry] of [[1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, Math.PI], [0, -1, 0]]) {
+    // floor
+    const nearDoor = DIRS.some(([dx, dz]) => at(i + dx, j + dz) === 'R');
+    const h = hashCell(i, j);
+    const fkey = nearDoor ? 'hazard' : h % 9 === 0 ? 'grate' : ((i + j) % 2 ? 'w_quad' : 'w_plain2');
+    quad('F:' + fkey, [x - C / 2, 0.004, z + C / 2], [x + C / 2, 0.004, z + C / 2], [x + C / 2, 0.004, z - C / 2], [x - C / 2, 0.004, z - C / 2], [0, 1, 0]);
+    // ceiling
+    quad('C:c_dark', [x - C / 2, H - 0.003, z - C / 2], [x + C / 2, H - 0.003, z - C / 2], [x + C / 2, H - 0.003, z + C / 2], [x - C / 2, H - 0.003, z + C / 2], [0, -1, 0]);
+    if ((i + j) % 2 === 0 && ch !== 'R') quad('L:light', [x - 0.7, H - 0.02, z - 0.35], [x + 0.7, H - 0.02, z - 0.35], [x + 0.7, H - 0.02, z + 0.35], [x - 0.7, H - 0.02, z + 0.35], [0, -1, 0]);
+    // walls facing this cell
+    for (let k = 0; k < 4; k++) {
+      const [dx, dz] = DIRS[k];
       if (at(i + dx, j + dz) !== '#') continue;
-      strips.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x + dx * (C / 2 - 0.02), 1.05, z + dz * (C / 2 - 0.02)), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1)) });
+      const wx = x + dx * C / 2, wz = z + dz * C / 2;
+      // two corners of the face, ordered so the face looks into the cell
+      const t = [-dz, dx]; // tangent
+      const L = [wx - t[0] * C / 2, wz - t[1] * C / 2], Rr = [wx + t[0] * C / 2, wz + t[1] * C / 2];
+      const n = [-dx, 0, -dz];
+      const face = (key, y0, y1, off = 0) => quad(key, [L[0] - dx * off, y0, L[1] - dz * off], [Rr[0] - dx * off, y0, Rr[1] - dz * off], [Rr[0] - dx * off, y1, Rr[1] - dz * off], [L[0] - dx * off, y1, L[1] - dz * off], n);
+      const hh = hashCell(i, j, k);
+      face('W:' + LOWER[hh % LOWER.length], 0, H * 0.5);
+      let up = UPPER[(hh >> 3) % UPPER.length];
+      if (hh % 23 === 0) up = 'logo_sysop'; else if (hh % 37 === 5 && special < 3) { up = 'graffiti'; special++; }
+      face('W:' + up, H * 0.5, H);
+      face('W:strip_y', 1.15, 1.55, 0.012); // the yellow band that runs round every room
+      face('B:cyan', H - 0.32, H - 0.26, 0.012);
+      if (hh % 41 === 7) { const m = 0.15; quad('W:window', [L[0] - dx * 0.02 + t[0] * m, 2.4, L[1] - dz * 0.02 + t[1] * m], [Rr[0] - dx * 0.02 - t[0] * m, 2.4, Rr[1] - dz * 0.02 - t[1] * m], [Rr[0] - dx * 0.02 - t[0] * m, 3.25, Rr[1] - dz * 0.02 - t[1] * m], [L[0] - dx * 0.02 + t[0] * m, 3.25, L[1] - dz * 0.02 + t[1] * m], n); }
     }
   }
-  if (panels.length) WG.add(new THREE.Mesh(mergeInto(panels, () => new THREE.PlaneGeometry(1.3, 1.3)), new THREE.MeshBasicMaterial({ color: 0xe4f0ff, side: THREE.DoubleSide })));
-  if (strips.length) WG.add(new THREE.Mesh(mergeInto(strips, () => new THREE.PlaneGeometry(C, 0.06)), new THREE.MeshBasicMaterial({ color: 0xffc23a })));
-  // SYSOP logos on some walls, hazard stripes in front of security doors
-  let n = 0;
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
-    if (at(i, j) !== '.') continue;
-    for (const [dx, dz, ry] of [[0, -1, 0], [0, 1, Math.PI], [1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2]]) {
-      if (at(i + dx, j + dz) !== '#' || (i * 7 + j * 13 + n) % 17) continue;
-      const [x, z] = center(i, j);
-      decal(TEX.sysop, 1.6, 1.6, x + dx * (C / 2 - 0.03), 2.6, z + dz * (C / 2 - 0.03), ry, { color: 0x9aa4b4 });
-      n++;
+  // build one mesh per texture
+  const blue = 0xc4d0e8;
+  for (const key in Q) {
+    const [kind, name] = key.split(':');
+    const G = Q[key];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
+    let mat;
+    if (kind === 'F') {
+      mat = new THREE.MeshStandardMaterial({ map: artTex(name), color: 0xa8b6d4, roughness: 0.28, metalness: 0.55, envMapIntensity: 1.1 });
+      if (!labFloorMat) labFloorMat = []; labFloorMat.push(mat);
+    } else if (kind === 'L') mat = new THREE.MeshBasicMaterial({ map: artTex(name) });
+    else if (kind === 'B') mat = new THREE.MeshBasicMaterial({ color: 0x3ad8ff });
+    else if (kind === 'C') mat = new THREE.MeshLambertMaterial({ map: artTex(name), color: 0x8a98b8 });
+    else mat = new THREE.MeshLambertMaterial({ map: artTex(name), color: name === 'logo_sysop' || name === 'graffiti' || name === 'window' ? 0xffffff : blue, emissive: GLOWING.has(name) || name === 'window' ? 0xffffff : 0x000000, emissiveMap: GLOWING.has(name) || name === 'window' ? artTex(name) : null, emissiveIntensity: name === 'window' ? 0.6 : 0.35, polygonOffset: name === 'strip_y' || name === 'window', polygonOffsetFactor: -1 });
+    WG.add(new THREE.Mesh(geo, mat));
+  }
+  // glitch walls: pixel-static tiles that swap frames (the Clip tell)
+  const gmats = [];
+  for (const b of BOXES) {
+    if (b[6] !== 'glitchwall') continue;
+    const w = b[3] - b[0], h = Math.min(b[4], H) - b[1], d = b[5] - b[2];
+    const mat = new THREE.MeshBasicMaterial({ map: artTex('g1').clone(), color: 0xc8d8f0 });
+    mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping; mat.map.needsUpdate = true;
+    gmats.push(mat);
+    const m = new THREE.Mesh(tiledBox(w, h, d, 1.0), mat);
+    m.position.set((b[0] + b[3]) / 2, b[1] + h / 2, (b[2] + b[5]) / 2); WG.add(m);
+  }
+  let gt = 0;
+  anims.push(dt => {
+    gt -= dt; if (gt > 0) return; gt = 0.09 + Math.random() * 0.08;
+    for (const m of gmats) { const src = artTex('g' + (1 + Math.floor(Math.random() * 6))); if (src.image) { m.map.image = src.image; m.map.needsUpdate = true; } m.map.offset.set(Math.random(), Math.random() < 0.3 ? Math.random() : m.map.offset.y); }
+  });
+  // security doors: red laser-bar panels
+  for (const d of MAP.doors) {
+    const b = d.box, h = Math.min(b[4], H) - b[1];
+    const g = new THREE.Group();
+    const face = new THREE.MeshLambertMaterial({ map: artTex('door_bars'), emissive: 0xffffff, emissiveMap: artTex('door_bars'), emissiveIntensity: 0.55 });
+    const side = new THREE.MeshLambertMaterial({ map: artTex('door_red') });
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(b[3] - b[0] - 0.05, h, b[5] - b[2] - 0.05), [side, side, side, side, face, face]));
+    for (const y of [-1.1, 0, 1.1]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(b[3] - b[0] + 0.04, 0.06, b[5] - b[2] + 0.04), new THREE.MeshBasicMaterial({ color: 0xff3a6a }));
+      bar.position.y = y; g.add(bar);
     }
+    g.position.set((b[0] + b[3]) / 2, b[1] + h / 2, (b[2] + b[5]) / 2);
+    WG.add(g); doorMeshes.set(b, g);
+    const lamp = glowAt(g.position.x, 2, g.position.z, 0xff2a5a, 4.5, 0.35);
+    anims.push(() => { lamp.material.opacity = d.open ? 0 : 0.25 + 0.12 * Math.sin(clock.t * 6); });
   }
-  for (const d of MAP.doors) for (const dz of [-1, 1]) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(C, 0.5), new THREE.MeshLambertMaterial({ map: TEX.hazard }));
-    f.rotation.x = -Math.PI / 2; f.position.set(d.x, 0.02, d.z + dz * (C / 2 + 0.25)); WG.add(f);
-  }
-  // console screens, exit lift, checkpoints
+  // props
+  const crateMat = new THREE.MeshLambertMaterial({ map: artTex('crate_or') });
+  const darkMat = new THREE.MeshLambertMaterial({ map: artTex('crate_dk'), color: 0xc0c8d8 });
+  const screenMat = new THREE.MeshBasicMaterial({ map: artTex('screen') });
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const ch = at(i, j), [x, z] = center(i, j);
+    if (ch === 'r') { const m = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), crateMat); m.position.set(x, 0.7, z); m.rotation.y = (hashCell(i, j) % 4) * Math.PI / 2; WG.add(m); }
     if (ch === 'c') {
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshBasicMaterial({ color: (i + j) % 2 ? 0x46f0c0 : 0x5ab8ff }));
-      scr.position.set(x, 1.35, z); scr.rotation.x = -0.4; WG.add(scr);
-      const back = scr.clone(); back.rotation.y = Math.PI; back.rotation.x = 0.4; WG.add(back);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 0.9), darkMat); m.position.set(x, 0.55, z); WG.add(m);
+      for (const s of [1, -1]) {
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.6), screenMat);
+        scr.position.set(x, 1.38, z + s * 0.12); scr.rotation.set(-0.45 * s, s > 0 ? 0 : Math.PI, 0); WG.add(scr);
+      }
+      glowAt(x, 1.4, z, 0x3ad8ff, 2.2, 0.35);
     }
+    if (ch === 'o') buildTube(x, z, H);
     if (ch === 'E') {
       const ring = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), new THREE.MeshBasicMaterial({ map: TEX.ring, color: 0x5dff86, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.04, z); WG.add(ring);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, MAP.ceil, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x5dff86, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      beam.position.set(x, MAP.ceil / 2, z); WG.add(beam);
-      const sign = makeTextSprite('FREIGHT LIFT', '#7dff9a', 48, true); sign.position.set(x, MAP.ceil - 0.8, z); sign.scale.set(2.6, 0.6, 1); WG.add(sign);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, H, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x5dff86, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      beam.position.set(x, H / 2, z); WG.add(beam);
+      const sign = makeTextSprite('FREIGHT LIFT', '#7dff9a', 48, true); sign.position.set(x, H - 0.8, z); sign.scale.set(2.6, 0.6, 1); WG.add(sign);
       anims.push(dt => { ring.rotation.z += dt * 0.8; });
     }
     if (ch === 'C') {
@@ -744,11 +808,56 @@ function buildLabDecor() {
       ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.03, z); WG.add(ring);
     }
   }
+  // big faded SYSOP logos painted on the floor
+  for (const [i, j] of MAP.floorLogos || []) {
+    const [x, z] = center(i, j);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: TEX.sysop, transparent: true, opacity: 0.32, depthWrite: false, color: 0xdfe8ff }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); WG.add(m);
+  }
+  floatingDebris(BOXES.filter(b => b[6] === 'glitchwall').flatMap(b => [0, 1].map(() => ({ k: 'cube', x: (b[0] + b[3]) / 2 + rnd(-0.9, 0.9), y: rnd(2.2, H - 0.6), z: (b[2] + b[5]) / 2 + rnd(-0.9, 0.9), s: rnd(0.12, 0.25) }))));
   for (const [i, j, c] of MAP.lights || []) {
     const [x, z] = center(i, j);
-    const L = new THREE.PointLight(c, 28, 18, 2); L.position.set(x, MAP.ceil - 0.6, z); WG.add(L);
+    const L = new THREE.PointLight(c, 34, 18, 2); L.position.set(x, H - 0.6, z); WG.add(L);
   }
+  // reflections: snapshot the room once for the glossy floor
+  const ea = MAP.envAt || [Math.floor(NX / 2), Math.floor(NZ / 2)];
+  envAt = center(ea[0], ea[1]);
+  setTimeout(captureEnv, 60);
 }
+function buildTube(x, z, H) {
+  const g = new THREE.Group();
+  const metal = new THREE.MeshLambertMaterial({ map: artTex('crate_dk'), color: 0x9aa8c0 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.85, 0.35, 16), metal); base.position.y = 0.17;
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.78, 0.35, 16), metal); top.position.y = H - 0.17;
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, H - 0.7, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x3ab8ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  glass.position.y = H / 2;
+  const tex = artTex('g3').clone(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 3); tex.needsUpdate = true;
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, H - 0.8, 16, 1, true), new THREE.MeshBasicMaterial({ map: tex, color: 0x6ad8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  core.position.y = H / 2;
+  for (const y of [0.4, H - 0.4]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.04, 6, 24), new THREE.MeshBasicMaterial({ color: 0x5ae0ff })); r.rotation.x = Math.PI / 2; r.position.y = y; g.add(r); }
+  g.add(base, top, glass, core);
+  g.position.set(x, 0, z); WG.add(g);
+  const L = new THREE.PointLight(0x3ab8ff, 22, 9, 2); L.position.set(x, 1.8, z); WG.add(L);
+  glowAt(x, 1.6, z, 0x3ab8ff, 4, 0.35);
+  anims.push(dt => { tex.offset.y -= dt * 0.25; core.rotation.y += dt * 0.6; });
+}
+function captureEnv() {
+  if (MAP.theme !== 'lab' || !labFloorMat || !envAt) return;
+  const cubeRT = new THREE.WebGLCubeRenderTarget(128);
+  const cam = new THREE.CubeCamera(0.1, 120, cubeRT);
+  cam.position.set(envAt[0], 1.2, envAt[1]);
+  const hidden = [];
+  WG.traverse(o => { if (o.isMesh && labFloorMat.includes(o.material)) { o.visible = false; hidden.push(o); } });
+  cam.update(renderer, scene);
+  hidden.forEach(o => { o.visible = true; });
+  const pm = new THREE.PMREMGenerator(renderer);
+  if (envRT) envRT.dispose();
+  envRT = pm.fromCubemap(cubeRT.texture);
+  pm.dispose(); cubeRT.dispose();
+  for (const m of labFloorMat) { m.envMap = envRT.texture; m.needsUpdate = true; }
+}
+artManager.onLoad = () => { if (MAP.theme === 'lab') captureEnv(); };
+
 export function openDoor(box) {
   const g = doorMeshes.get(box); if (!g) return;
   const y0 = g.position.y; let t = 0;
@@ -757,23 +866,27 @@ export function openDoor(box) {
 export function removeObj(o) { if (o && o.parent) o.parent.remove(o); }
 
 export function makeDrone() {
+  // white sphere drone with a dark band and a single eye (key-art mockup)
   const root = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), new THREE.MeshLambertMaterial({ color: 0x3a4250, flatShading: true }));
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.04, 6, 16), new THREE.MeshBasicMaterial({ color: 0xffc23a }));
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), new THREE.MeshLambertMaterial({ color: 0xdfe4ec, flatShading: true }));
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.31, 12, 6, 0, Math.PI * 2, 0, Math.PI / 3), new THREE.MeshLambertMaterial({ color: 0x2a3240 }));
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.035, 6, 20), new THREE.MeshLambertMaterial({ color: 0x2a3240 }));
   band.rotation.x = Math.PI / 2;
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3048 }));
-  eye.position.set(0, 0.02, -0.28);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xff3048, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
-  glow.scale.set(0.7, 0.7, 1); glow.position.copy(eye.position);
+  const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 16), new THREE.MeshLambertMaterial({ color: 0x1a1f28 }));
+  socket.rotation.x = Math.PI / 2; socket.position.set(0, 0.02, -0.28);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color: 0x3ad8ff }));
+  eye.position.set(0, 0.02, -0.3);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0x3ad8ff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  glow.scale.set(0.8, 0.8, 1); glow.position.copy(eye.position);
   const rotors = [];
   for (const sx of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.06), new THREE.MeshLambertMaterial({ color: 0x2a2e36 }));
-    arm.position.set(sx * 0.4, 0.12, 0);
-    const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 12), new THREE.MeshBasicMaterial({ color: 0x9aa4b4, transparent: true, opacity: 0.45 }));
-    rotor.position.set(sx * 0.58, 0.16, 0); rotors.push(rotor);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.06), new THREE.MeshLambertMaterial({ color: 0x2a2e36 }));
+    arm.position.set(sx * 0.4, 0.1, 0);
+    const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.02, 12), new THREE.MeshBasicMaterial({ color: 0x9aa4b4, transparent: true, opacity: 0.45 }));
+    rotor.position.set(sx * 0.56, 0.14, 0); rotors.push(rotor);
     root.add(arm, rotor);
   }
-  root.add(body, band, eye, glow);
+  root.add(body, cap, band, socket, eye, glow);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: TEX.blob, transparent: true, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2; scene.add(blob);
   scene.add(root);
@@ -785,34 +898,24 @@ export function updateDrone(d, e, dt) {
   const dead = e.st !== 0;
   d.root.rotation.z = dead ? 1.2 : Math.sin(clock.t * 2 + e.bob) * 0.08;
   for (const r of d.rotors) r.rotation.y += dt * (dead ? 2 : 40);
-  d.eye.material.color.set(dead ? 0x220000 : e.state === 'alert' ? 0xff3048 : 0xffb040);
-  d.glow.visible = !dead; d.glow.material.color.set(e.state === 'alert' ? 0xff3048 : 0xffb040);
+  const col = dead ? 0x111111 : e.state === 'alert' ? 0xff3048 : 0x3ad8ff; // cyan scanning, red when it has seen you
+  d.eye.material.color.set(col);
+  d.glow.visible = !dead; d.glow.material.color.set(col);
   d.blob.position.set(e.pos.x, 0.02, e.pos.z); d.blob.visible = !dead;
 }
 
 export function makePickup(type) {
+  // icon sprites from the art sheet
+  const icon = { h: 'health', a: 'ammo', b: 'bandwidth', k: 'key' }[type] || 'shield';
+  const col = { h: 0x5dff86, a: 0xffb040, b: 0x3ad8ff, k: 0xffd75a }[type] || 0xffffff;
   const g = new THREE.Group();
-  const add = (geo, mat, y = 0) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; g.add(m); return m; };
-  let col = 0xffffff;
-  if (type === 'h') {
-    col = 0x5dff86;
-    add(new THREE.BoxGeometry(0.45, 0.45, 0.45), new THREE.MeshLambertMaterial({ color: 0xe8f0e8 }));
-    add(new THREE.BoxGeometry(0.47, 0.12, 0.3), new THREE.MeshBasicMaterial({ color: 0x2ad860 }));
-    add(new THREE.BoxGeometry(0.12, 0.3, 0.47), new THREE.MeshBasicMaterial({ color: 0x2ad860 }));
-  } else if (type === 'a') {
-    col = 0xffd75a;
-    add(new THREE.BoxGeometry(0.55, 0.3, 0.35), new THREE.MeshLambertMaterial({ color: 0x5a5030 }));
-    add(new THREE.BoxGeometry(0.57, 0.06, 0.37), new THREE.MeshBasicMaterial({ color: 0xffd75a }), 0.08);
-  } else if (type === 'b') {
-    col = 0xb07cff;
-    add(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: 0xc9a6ff }));
-  } else if (type === 'k') {
-    col = 0xff3a50;
-    add(new THREE.BoxGeometry(0.55, 0.36, 0.04), new THREE.MeshBasicMaterial({ color: 0xff3a50 }));
-    add(new THREE.BoxGeometry(0.4, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0.08);
-  }
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.6 }));
-  glow.scale.set(type === 'k' ? 2.2 : 1.4, type === 'k' ? 2.2 : 1.4, 1); g.add(glow);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: artTex(icon, 'icons', 'png'), transparent: true, depthWrite: false }));
+  const s = type === 'k' ? 0.9 : 0.62; sp.scale.set(s, s, 1);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.55 }));
+  glow.scale.set(s * 2.2, s * 2.2, 1);
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: TEX.ring, color: col, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = -0.66;
+  g.add(glow, sp, ring);
   WG.add(g);
   return g;
 }
@@ -820,14 +923,14 @@ export function makePickup(type) {
 const THEMES = {
   shrine: { fog: [0xc4daf0, 50, 230], bg: 0x9cc8f0, hemi: [0xdceaff, 0x7a6e60, 1.35], sun: [0xfff2dc, 2.1], rim: 0.35 },
   cave: { fog: [0x0c1418, 18, 62], bg: 0x060a0c, hemi: [0xa8c8e0, 0x5a4a5a, 1.85], sun: [0x9ab8ff, 0.5], rim: 0.25 },
-  lab: { fog: [0x0a1218, 22, 70], bg: 0x030508, hemi: [0xdce8ff, 0x3a4450, 1.45], sun: [0xcfe0ff, 0.35], rim: 0.2 },
+  lab: { fog: [0x0c1428, 26, 80], bg: 0x040810, hemi: [0xb4ccff, 0x2c3654, 1.6], sun: [0xcfe0ff, 0.4], rim: 0.25 },
 };
 export function buildWorld() {
   if (WG) {
     scene.remove(WG);
     WG.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); });
   }
-  WG = new THREE.Group(); scene.add(WG); anims.length = 0;
+  WG = new THREE.Group(); scene.add(WG); anims.length = 0; labFloorMat = null;
   buildBoxes();
   if (MAP.theme === 'cave') buildCaveDecor(); else if (MAP.theme === 'lab') buildLabDecor(); else buildShrineDecor();
   buildPads(); buildLanterns();
@@ -1274,6 +1377,7 @@ export function initRender(canvas) {
   sun = new THREE.DirectionalLight(0xffb27a, 1.5); sun.position.set(-40, 60, 25); scene.add(sun);
   rim = new THREE.DirectionalLight(0x6ad8ff, 0.5); rim.position.set(30, 20, -40); scene.add(rim);
   makeTextures();
+  preloadArt();
   ghostMat = new THREE.MeshBasicMaterial({ map: TEX.pixel, color: 0x7ae8ff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   buildWorld();
   buildArtifact();
