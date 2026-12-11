@@ -13,6 +13,10 @@ The key art (`art/keyart.jpg`, also the app icon) sets the look: a bright, solid
 
 Mission levels are textured from your art sheets: wall, ceiling, floor, door, crate and glitch tiles live in `art/tex/` (256 px JPGs cut from the texture atlas, plus the SYSOP logo, the GLITCH graffiti and the city window from the prop sheets). Pickup icons live in `art/icons/`. To restyle a tile, replace the file with one of the same name.
 
+The plaza map uses the street texture pack in `art/city/`: `s_*` surface tiles (walls, floor, markings), `f_*` building fronts, `p_*` street props (shown as cut-outs that turn to face you, no collision), `n_*` neon signs and `g*` glitch tiles.
+
+Walls you can Clip through use the normal wall texture with glitch static breaking through in blocks and tears, so they blend in but still read as Clip-able.
+
 ## Put it on GitHub Pages
 1. Create a repository named `physics-break` and push this whole folder to it, keeping the folders as they are.
 2. In the repository, open **Settings → Pages**, set **Source** to **Deploy from a branch**, choose **main** and **/ (root)**, and save.

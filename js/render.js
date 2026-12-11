@@ -210,6 +210,13 @@ const MATS = {
   labwall: { c: 0xa4b0c2, t: 'panel' }, labceil: { c: 0x505866, t: 'panel' }, console: { c: 0x3e4858, t: 'metal' },
 };
 
+// plaza surfaces from the street texture pack (art/city). s = metres per tile, fit = whole texture per face
+const CITY_MATS = {
+  wall: { c: 0xe4e6ee, t: 's_panel', s: 3 }, stone: { c: 0xf0f0f0, t: 's_tile', s: 2 }, step: { c: 0xe8e8ea, t: 's_tile', s: 1.6 },
+  base: { c: 0xffffff, t: 's_panel', s: 3 }, pillar: { c: 0xd4d8e0, t: 's_plate', s: 1.2 }, roof: { c: 0xb0b8c4, t: 's_plate', s: 2 },
+  container: { c: 0xffffff, t: 's_plate', s: 1.6 }, rail: { c: 0xc8ccd4, t: 's_plate', s: 1 }, walk: { c: 0xc4c8d0, t: 's_grille', s: 1.2 },
+  crate: { c: 0xffffff, t: 'crate_or', fit: true },
+};
 // cheap 3D value noise for rocky surfaces
 function hash3(x, y, z) {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177);
@@ -240,16 +247,19 @@ function buildBoxes() {
     return false;
   };
   const AMP = 0.32;
+  const city = MAP.theme === 'shrine';
   for (const b of BOXES) {
+    if (city && b[6] === 'rune') continue; // glitch-through walls, drawn in buildShrineDecor
     if (b[6].startsWith('door') || b[6] === 'glitchwall') continue; // drawn on their own (they animate)
     if (MAP.theme === 'lab' && ['labwall', 'labceil', 'console', 'crate', 'tube'].includes(b[6])) continue; // art tiles in buildLabDecor
-    const def = MATS[b[6]] || MATS.stone;
+    const def = (city && CITY_MATS[b[6]]) || MATS[b[6]] || MATS.stone;
     const key = def.t;
     (groups[key] ||= { pos: [], nor: [], uv: [], col: [] });
     const G = groups[key];
     const base = new THREE.Color(def.c);
-    if (b[6] === 'base') base.set((b[0] + b[3]) < 0 ? 0x9a9484 : 0x5e5866);
-    if (b[6] === 'container') base.set((b[0] + b[3]) < 0 ? 0xd8a020 : 0x8a2a5a);
+    if (b[6] === 'base') base.set(city ? ((b[0] + b[3]) < 0 ? 0xfff0d4 : 0xead0f2) : (b[0] + b[3]) < 0 ? 0x9a9484 : 0x5e5866);
+    if (b[6] === 'container') base.set(city ? ((b[0] + b[3]) < 0 ? 0xffc23a : 0xff5aa8) : (b[0] + b[3]) < 0 ? 0xd8a020 : 0x8a2a5a);
+    const us = 1 / (def.s || 2);
     const tint = rnd(0.92, 1.08);
     const [x0, y0, z0, x1, y1, z1] = b;
     const faces = [
@@ -264,7 +274,10 @@ function buildBoxes() {
       G.pos.push(v[0], v[1], v[2]); G.nor.push(n[0], n[1], n[2]);
       let u, w;
       if (Math.abs(n[0]) > 0.5) { u = v[2]; w = v[1]; } else if (Math.abs(n[1]) > 0.5) { u = v[0]; w = v[2]; } else { u = v[0]; w = v[1]; }
-      G.uv.push(u * 0.5, w * 0.5);
+      if (def.fit) { // whole texture on each face (crates)
+        const ext = Math.abs(n[0]) > 0.5 ? [z0, z1, y0, y1] : Math.abs(n[1]) > 0.5 ? [x0, x1, z0, z1] : [x0, x1, y0, y1];
+        G.uv.push((u - ext[0]) / (ext[1] - ext[0]), (w - ext[2]) / (ext[3] - ext[2]));
+      } else G.uv.push(u * us, w * us);
       let ao = 0.62 + 0.38 * Math.min(1, Math.max(0, v[1]) / 1.6);
       if (cave) ao *= 0.85 + rockNoise(v[0] * 2, v[1] * 2, v[2] * 2) * 0.25;
       G.col.push(base.r * tint * ao, base.g * tint * ao, base.b * tint * ao);
@@ -316,15 +329,17 @@ function buildBoxes() {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.nor, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3));
-    WG.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: TEX[k], vertexColors: true })));
+    WG.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: TEX[k] || tileTex(k), vertexColors: true })));
   }
   // ground
   const gw = BOUNDS.x1 - BOUNDS.x0 + 2, gd = BOUNDS.z1 - BOUNDS.z0 + 2;
   const lab = MAP.theme === 'lab';
-  const gt = (cave ? TEX.rock : lab ? TEX.labfloor : TEX.plaza).clone(); gt.needsUpdate = true; gt.repeat.set(gw / (lab ? 4 : 8), gd / (lab ? 4 : 8));
+  let gt;
+  if (city) gt = loadArt('s_tile', 'city'), gt.repeat.set(gw / 3, gd / 3);
+  else { gt = (cave ? TEX.rock : lab ? TEX.labfloor : TEX.plaza).clone(); gt.needsUpdate = true; gt.repeat.set(gw / (lab ? 4 : 8), gd / (lab ? 4 : 8)); }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gd), cave
     ? new THREE.MeshLambertMaterial({ map: gt, color: 0x3a3a40 })
-    : new THREE.MeshPhongMaterial({ map: gt, color: lab ? 0x8a94a4 : 0xb4b8bc, specular: 0x5a6a80, shininess: 70 })); // wet-look floor
+    : new THREE.MeshPhongMaterial({ map: gt, color: lab ? 0x8a94a4 : city ? 0xd4d8e0 : 0xb4b8bc, specular: 0x5a6a80, shininess: 70 })); // wet-look floor
   ground.rotation.x = -Math.PI / 2; WG.add(ground);
 }
 
@@ -376,6 +391,58 @@ function addGlitchOverlay(b) {
   o.position.set((b[0] + b[3]) / 2, b[1] + h / 2, (b[2] + b[5]) / 2); WG.add(o);
   anims.push(() => { o.position.x = (b[0] + b[3]) / 2 + (Math.random() < 0.06 ? (Math.random() - 0.5) * 0.08 : 0); });
 }
+
+// Clip-able walls: the real wall texture, with blocks of glitch static breaking through.
+const GLITCH_T = { value: 0 };
+function glitchWallMat(base, tint = 0xffffff, g = ['g1', 'g4'], dir = 'tex') {
+  const mat = new THREE.MeshLambertMaterial({ map: base, color: tint });
+  const g1 = artTex(g[0], dir), g2 = artTex(g[1], dir);
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uT = GLITCH_T; sh.uniforms.uG1 = { value: g1 }; sh.uniforms.uG2 = { value: g2 };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uT; uniform sampler2D uG1; uniform sampler2D uG2;
+float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      .replace('#include <map_fragment>', `
+  vec3 gGlow = vec3(0.0);
+  vec2 gq = vMapUv;
+  float tk = floor(uT * 5.0);
+  float row = floor(gq.y * 26.0);
+  float tear = step(0.94, gHash(vec2(row, tk)));
+  vec2 shifted = gq + vec2(tear * (gHash(vec2(row, tk + 7.0)) - 0.5) * 0.25, 0.0);
+  #ifdef USE_MAP
+    vec4 sampledDiffuseColor = texture2D(map, shifted);
+    diffuseColor *= sampledDiffuseColor;
+  #endif
+  {
+    vec2 cell = floor(gq * vec2(9.0, 11.0));
+    float n = gHash(cell + vec2(tk * 0.71, tk * 1.33));
+    float big = gHash(floor(gq * 3.0) + tk * 0.17);
+    float m = step(0.91, n) * step(0.4, big) * 0.9;     // blocks that break through
+    m = max(m, tear * 0.55);                             // sideways tears
+    m = max(m, 0.05);                                    // faint everywhere: still readable as Clip-able
+    vec2 tq = gq * 1.7 + vec2(tk * 0.37, 0.0);
+    vec3 gc = mix(texture2D(uG1, tq).rgb, texture2D(uG2, tq + 0.31).rgb, step(0.5, gHash(cell + 3.0)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, gc, m);
+    gGlow = gc * m * 0.85;
+  }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += gGlow;`);
+  };
+  mat.customProgramCacheKey = () => 'glitchwall-v1';
+  return mat;
+}
+function glitchBox(b, base, tile, tint, g, dir, extras) {
+  const w = b[3] - b[0], h = Math.min(b[4], BOUNDS.ceil + 0.05) - b[1], d = b[5] - b[2];
+  const grp = new THREE.Group();
+  const m = new THREE.Mesh(tiledBox(w, h, d, tile), glitchWallMat(base, tint, g, dir));
+  m.position.y = h / 2; grp.add(m);
+  if (extras) extras(grp, w, h, d);
+  grp.position.set((b[0] + b[3]) / 2, b[1], (b[2] + b[5]) / 2); WG.add(grp);
+  // tiny jitter now and then
+  anims.push(() => { m.position.x = Math.random() < 0.04 ? (Math.random() - 0.5) * 0.05 : 0; });
+  return grp;
+}
 let _gom = null;
 function glitchOverlayMat() {
   if (!_gom || !WG.getObjectById(_gom.userData.owner)) {
@@ -418,16 +485,74 @@ function floatingDebris(list) {
 }
 
 function buildShrineDecor() {
-  // thin walls = glitch panels
-  for (const b of BOXES) if (b[6] === 'rune') addGlitchOverlay(b);
-  // SYSOP side (west): hazard stripes and cube logos. GLITCH side (east): graffiti banners.
-  const hazard = (len, h, x, y, z, ry) => { const d = decal(TEX.hazard, len, h, x, y, z, ry); d.material.map = TEX.hazard.clone(); d.material.map.needsUpdate = true; d.material.map.repeat.set(Math.round(len / h), 1); return d; };
-  hazard(8, 0.6, -21.68, 4.5, 0, Math.PI / 2);                       // SYSOP gate lintel
-  for (const z of [-7.8, 7.8]) decal(TEX.sysop, 3.2, 3.2, -21.98, 2.5, z, Math.PI / 2);
-  hazard(11.8, 0.4, -28.1, 0.22, -11.78, 0);                         // compound walls, inside faces
-  hazard(11.8, 0.4, -28.1, 0.22, 11.78, Math.PI);
-  for (const z of [-7.8, 7.8]) decal(TEX.banner, 2.6, 3.6, 21.98, 2.3, z, -Math.PI / 2);
-  for (const [x, z, ry] of [[26, -12.22, Math.PI], [30, 12.22, 0], [12, -7.25, Math.PI], [-12, 7.25, 0]]) decal(TEX.banner, 2.4, 2.4, x, 2.2, z, ry, { opacity: 0.85 });
+  // thin lane walls: concrete with glitch breaking through (Clip-able)
+  for (const b of BOXES) if (b[6] === 'rune') glitchBox(b, tileTex('s_panel'), 3, 0xdfe2ea, ['g1', 'g3'], 'city');
+  const panel = (name, w, h, x, y, z, ry, opts = {}) => decal(tileTex(name), w, h, x, y, z, ry, { transparent: false, depthWrite: true, ...opts });
+  const aspect = { f_sysop: 242 / 273, f_door: 130 / 273, f_door2: 166 / 273, f_shutter: 140 / 273, f_neon: 208 / 273, f_alley: 175 / 273, f_banner: 110 / 273, f_windows: 100 / 273 };
+  // street fronts along the north and south walls: shops under the walkway, windows above it
+  const row = (list, z, ry, y0, h, x0, x1) => {
+    let x = x0, i = 0;
+    while (true) {
+      const f = list[i++ % list.length], w = aspect[f] * h;
+      if (x + w > x1) break;
+      panel(f, w, h, x + w / 2, y0 + h / 2, z, ry);
+      x += w + 0.35;
+    }
+  };
+  for (const sz of [1, -1]) {
+    const z = sz * 21.97, ry = sz > 0 ? Math.PI : 0;
+    const sx = sz > 0 ? 1 : -1; // mirror the order so both sides differ
+    const shops = sx > 0 ? ['f_door', 'f_shutter', 'f_neon', 'f_door2', 'f_alley', 'f_shutter', 'f_door'] : ['f_door2', 'f_neon', 'f_shutter', 'f_door', 'f_alley', 'f_door2', 'f_shutter'];
+    if (sz > 0) row(shops, z, ry, 0, 3.05, -15.6, 15.6); else row(shops.slice().reverse(), z, ry, 0, 3.05, -15.6, 15.6);
+    row(['f_windows', 'f_windows', 'f_banner', 'f_windows', 'f_windows', 'f_windows'], z, ry, 3.6, 4.6, -15.6, 15.6);
+  }
+  // team fronts: SYSOP (west) corporate wall, GLITCH (east) banners and a neon shop
+  for (const zz of [-7.75, 7.75]) panel('f_sysop', 4.0 * aspect.f_sysop * 1.12, 4.0, -21.99, 2.0, zz, Math.PI / 2);
+  for (const zz of [-5.2, 5.2]) panel('f_banner', 1.65, 4.1, 21.99, 2.05, zz, -Math.PI / 2);
+  for (const zz of [-9.6, 9.6]) panel('f_neon', 3.1, 4.1, 21.99, 2.05, zz, -Math.PI / 2);
+  // floor markings
+  const floor = (name, w, d, x, z, ry = 0) => { const m = panel(name, w, d, x, 0.012, z, 0); m.rotation.set(-Math.PI / 2, 0, ry); return m; };
+  for (const sx of [1, -1]) {
+    for (const zz of [-2.5, 0, 2.5]) floor('s_cross', 2.5, 2.5, sx * 16.4, zz, Math.PI / 2);
+    for (const zz of [-3, -1, 1, 3]) floor('s_hazroad', 1.0, 2.0, sx * 20.9, zz * 0.9);
+    floor('s_chev', 1.6, 1.6, sx * 25.5, 0, sx > 0 ? Math.PI / 2 : -Math.PI / 2);
+    floor('s_manhole', 1.8, 1.8, sx * 9.5, sx * -13.5);
+    floor('s_wet', 3, 3, sx * 4.5, sx * 14, 0.4);
+    floor('s_lanes', 2.2, 2.2, sx * 30.5, sx * 19);
+    floor('s_tactile', 1.4, 1.4, sx * 2.6, sx * -5.2);
+  }
+  // neon signs (glow) on the base fronts and under the walkways
+  const neon = (name, w, h, x, y, z, ry) => decal(cityProp(name), w, h, x, y, z, ry, { blending: THREE.AdditiveBlending, emissive: 0xffffff, emissiveMap: cityProp(name), color: 0x000000 });
+  for (const zz of [-11, 11]) neon('n_cube', 1.0, 1.0, -21.97, 3.5, zz, Math.PI / 2);
+  for (const zz of [-7, 7]) neon('n_tri', 1.0, 1.0, 21.97, 3.55, zz, -Math.PI / 2);
+  for (const zz of [-3.9, 3.9]) { neon('n_cyan', 0.32, 1.25, -21.97, 2.0, zz, Math.PI / 2); neon('n_pink', 0.32, 1.25, 21.97, 2.0, zz, -Math.PI / 2); }
+  for (const sz of [1, -1]) neon('n_arrow', 1.3, 1.3, sz * 9, 2.3, sz * 21.95, sz > 0 ? Math.PI : 0);
+  // wall units above the shops
+  for (const [x, z, ry] of [[-10.5, 21.95, Math.PI], [7, 21.95, Math.PI], [-3, -21.95, 0], [12.5, -21.95, 0]]) decal(cityProp('p_ac'), 1.3, 0.95, x, 8.4, z, ry);
+  // street props: billboards that turn to face you (no collision, kept to the edges)
+  const props = [];
+  const prop = (name, h, x, z, glow) => {
+    const tex = cityProp(name);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }));
+    m.geometry.translate(0, 0.5, 0);
+    const setSize = () => { const a = tex.image ? tex.image.width / tex.image.height : 1; m.scale.set(h * a, h, 1); };
+    setSize();
+    m.userData.setSize = setSize;
+    m.position.set(x, 0, z); WG.add(m); props.push(m);
+    if (glow) glowAt(x, h * 0.62, z, glow, 1.2, 0.55);
+  };
+  for (const sz of [1, -1]) {
+    const z = sz * 21.2;
+    prop('p_trash', 1.05, -13.8, z); prop('p_hydrant', 0.95, -8.2, z); prop('p_bench', 1.0, -0.2 + sz * 2.4, sz * 21.3);
+    prop('p_bollard_b', 1.05, 5.6, sz * 21.4, 0x3ad8ff); prop('p_bollard_r', 1.05, 6.8, sz * 21.4, 0xff3a6a);
+    prop('p_cone', 0.8, 13.6, sz * 20.9); prop('p_cone', 0.7, 14.4, sz * 21.3);
+  }
+  prop('p_dumpster', 1.45, 31.4, 20.6); prop('p_barrel_b', 1.0, 32.7, 18.6); prop('p_barrel_r', 1.0, 33.2, 17.6);
+  prop('p_dumpster', 1.45, -31.4, -20.6); prop('p_barrel_r', 1.0, -32.7, -18.6); prop('p_barrel_b', 1.0, -33.2, -17.6);
+  prop('p_crate', 1.2, 32.6, -20.7); prop('p_wetsign', 1.0, 30.6, -21.0); prop('p_barrier', 1.0, -31.6, 20.9); prop('p_cone', 0.8, -29.8, 21.2);
+  for (const zz of [-13.2, 13.2]) { prop('p_bollard_b', 1.05, -24.0, zz, 0x3ad8ff); prop('p_bollard_r', 1.05, 24.0, zz, 0xff3a6a); }
+  artManager.onLoad = () => { props.forEach(m => m.userData.setSize()); if (MAP.theme === 'lab') captureEnv(); };
+  anims.push(() => { for (const m of props) m.rotation.y = Math.atan2(camera.position.x - m.position.x, camera.position.z - m.position.z); });
   // walkway edge lights
   for (const sz of [1, -1]) {
     const strip = new THREE.Mesh(new THREE.BoxGeometry(32, 0.07, 0.07), new THREE.MeshBasicMaterial({ color: 0x3ad8ff }));
@@ -666,20 +791,27 @@ const ART = {};
 const artManager = new THREE.LoadingManager();
 function artTex(name, dir = 'tex', ext = 'jpg') {
   const key = dir + '/' + name;
-  if (!ART[key]) {
-    const t = new THREE.TextureLoader(artManager).load(`art/${dir}/${name}.${ext}`);
-    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    ART[key] = t;
-  }
+  if (!ART[key]) ART[key] = loadArt(name, dir, ext);
   return ART[key];
 }
+function loadArt(name, dir = 'tex', ext = 'jpg') {
+  const t = new THREE.TextureLoader(artManager).load(`art/${dir}/${name}.${ext}`);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (ext === 'jpg') t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+// street pack (art/city) or lab sheet (art/tex)
+function tileTex(name) { return name.startsWith('s_') || name.startsWith('f_') ? artTex(name, 'city') : artTex(name); }
+const CITY_PROPS = ['p_cone', 'p_wetsign', 'p_trash', 'p_bollard_b', 'p_bollard_r', 'p_hydrant', 'p_barrel_b', 'p_barrel_r', 'p_dumpster', 'p_crate', 'p_barrier', 'p_bench', 'p_ac', 'n_arrow', 'n_cube', 'n_tri', 'n_pink', 'n_cyan'];
 export const LAB_TILES = ['w_stripe', 'w_vent', 'w_slots', 'w_hatch', 'w_yellow', 'w_oct', 'w_plain', 'w_quad', 'w_x', 'w_cross', 'w_plain2', 'w_inset',
   'c_dark', 'light', 'light2', 'vent_strip', 'strip', 'strip_y', 'p_slot', 'p_cyan', 'p_oct', 'door_bars', 'door_red', 'screen',
   'hazard', 'crate_or', 'crate_dk', 'p_light', 'grate', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'logo_sysop', 'graffiti', 'window'];
 function preloadArt() { for (const t of LAB_TILES) artTex(t); for (const i of ['health', 'ammo', 'bandwidth', 'key', 'shield']) artTex(i, 'icons', 'png'); }
+function cityProp(name) { return artTex(name, 'city', 'png'); }
 
-const LOWER = ['w_stripe', 'w_vent', 'w_slots', 'w_hatch', 'w_quad', 'p_slot', 'w_plain', 'p_cyan', 'w_stripe', 'w_quad'];
-const UPPER = ['w_plain', 'w_x', 'w_cross', 'w_inset', 'w_oct', 'w_plain2', 'w_quad', 'w_plain', 'p_oct'];
+const RUN_LOW = ['w_quad', 'w_plain', 'w_stripe', 'w_plain2'];
+const RUN_UP = ['w_plain', 'w_inset', 'w_plain2', 'w_quad'];
+const ACCENT = ['w_vent', 'w_slots', 'w_hatch', 'p_slot', 'p_cyan'];
 const GLOWING = new Set(['p_cyan', 'p_light', 'screen', 'door_bars']);
 function hashCell(i, j, k = 0) { let h = Math.imul(i * 73856093 ^ j * 19349663 ^ k * 83492791, 2654435761); return (h >>> 0) % 1000; }
 
@@ -708,24 +840,29 @@ function buildLabDecor() {
     // ceiling
     quad('C:c_dark', [x - C / 2, H - 0.003, z - C / 2], [x + C / 2, H - 0.003, z - C / 2], [x + C / 2, H - 0.003, z + C / 2], [x - C / 2, H - 0.003, z + C / 2], [0, -1, 0]);
     if ((i + j) % 2 === 0 && ch !== 'R') quad('L:light', [x - 0.7, H - 0.02, z - 0.35], [x + 0.7, H - 0.02, z - 0.35], [x + 0.7, H - 0.02, z + 0.35], [x - 0.7, H - 0.02, z + 0.35], [0, -1, 0]);
-    // walls facing this cell
+    // walls facing this cell: one calm look per straight run, accents spaced out (no patchwork)
     for (let k = 0; k < 4; k++) {
       const [dx, dz] = DIRS[k];
       if (at(i + dx, j + dz) !== '#') continue;
       const wx = x + dx * C / 2, wz = z + dz * C / 2;
-      // two corners of the face, ordered so the face looks into the cell
       const t = [-dz, dx]; // tangent
       const L = [wx - t[0] * C / 2, wz - t[1] * C / 2], Rr = [wx + t[0] * C / 2, wz + t[1] * C / 2];
       const n = [-dx, 0, -dz];
       const face = (key, y0, y1, off = 0) => quad(key, [L[0] - dx * off, y0, L[1] - dz * off], [Rr[0] - dx * off, y0, Rr[1] - dz * off], [Rr[0] - dx * off, y1, Rr[1] - dz * off], [L[0] - dx * off, y1, L[1] - dz * off], n);
+      // walk back along the wall to find where this run starts
+      const ax = Math.abs(dz), az = Math.abs(dx);
+      const hasFace = (ci, cj) => at(ci, cj) !== '#' && at(ci + dx, cj + dz) === '#';
+      let pos = 0; while (hasFace(i - ax * (pos + 1), j - az * (pos + 1))) pos++;
+      const runId = hashCell(i - ax * pos, j - az * pos, k);
       const hh = hashCell(i, j, k);
-      face('W:' + LOWER[hh % LOWER.length], 0, H * 0.5);
-      let up = UPPER[(hh >> 3) % UPPER.length];
-      if (hh % 23 === 0) up = 'logo_sysop'; else if (hh % 37 === 5 && special < 3) { up = 'graffiti'; special++; }
+      let low = RUN_LOW[runId % RUN_LOW.length], up = RUN_UP[(runId >> 2) % RUN_UP.length];
+      if (pos % 4 === 2) low = ACCENT[(hh >> 1) % ACCENT.length];
+      if (pos % 6 === 3 && hh % 3 === 0) { up = hh % 2 ? 'logo_sysop' : (special < 3 ? (special++, 'graffiti') : 'logo_sysop'); }
+      face('W:' + low, 0, H * 0.5);
       face('W:' + up, H * 0.5, H);
       face('W:strip_y', 1.15, 1.55, 0.012); // the yellow band that runs round every room
       face('B:cyan', H - 0.32, H - 0.26, 0.012);
-      if (hh % 41 === 7) { const m = 0.15; quad('W:window', [L[0] - dx * 0.02 + t[0] * m, 2.4, L[1] - dz * 0.02 + t[1] * m], [Rr[0] - dx * 0.02 - t[0] * m, 2.4, Rr[1] - dz * 0.02 - t[1] * m], [Rr[0] - dx * 0.02 - t[0] * m, 3.25, Rr[1] - dz * 0.02 - t[1] * m], [L[0] - dx * 0.02 + t[0] * m, 3.25, L[1] - dz * 0.02 + t[1] * m], n); }
+      if (pos % 6 === 1 && hh % 4 === 1) { const m = 0.15; quad('W:window', [L[0] - dx * 0.02 + t[0] * m, 2.4, L[1] - dz * 0.02 + t[1] * m], [Rr[0] - dx * 0.02 - t[0] * m, 2.4, Rr[1] - dz * 0.02 - t[1] * m], [Rr[0] - dx * 0.02 - t[0] * m, 3.25, Rr[1] - dz * 0.02 - t[1] * m], [L[0] - dx * 0.02 + t[0] * m, 3.25, L[1] - dz * 0.02 + t[1] * m], n); }
     }
   }
   // build one mesh per texture
@@ -747,22 +884,16 @@ function buildLabDecor() {
     else mat = new THREE.MeshLambertMaterial({ map: artTex(name), color: name === 'logo_sysop' || name === 'graffiti' || name === 'window' ? 0xffffff : blue, emissive: GLOWING.has(name) || name === 'window' ? 0xffffff : 0x000000, emissiveMap: GLOWING.has(name) || name === 'window' ? artTex(name) : null, emissiveIntensity: name === 'window' ? 0.6 : 0.35, polygonOffset: name === 'strip_y' || name === 'window', polygonOffsetFactor: -1 });
     WG.add(new THREE.Mesh(geo, mat));
   }
-  // glitch walls: pixel-static tiles that swap frames (the Clip tell)
-  const gmats = [];
+  // Clip walls: same wall panels as the room, with glitch static breaking through
+  const bandMat = new THREE.MeshLambertMaterial({ map: artTex('strip_y') });
+  const cyanMat = new THREE.MeshBasicMaterial({ color: 0x3ad8ff });
   for (const b of BOXES) {
     if (b[6] !== 'glitchwall') continue;
-    const w = b[3] - b[0], h = Math.min(b[4], H) - b[1], d = b[5] - b[2];
-    const mat = new THREE.MeshBasicMaterial({ map: artTex('g1').clone(), color: 0xc8d8f0 });
-    mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping; mat.map.needsUpdate = true;
-    gmats.push(mat);
-    const m = new THREE.Mesh(tiledBox(w, h, d, 1.0), mat);
-    m.position.set((b[0] + b[3]) / 2, b[1] + h / 2, (b[2] + b[5]) / 2); WG.add(m);
+    glitchBox(b, artTex('w_quad'), H * 0.5, 0xc4d0e8, ['g1', 'g4'], 'tex', (grp, w, h, d) => {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.4, d + 0.03), bandMat); band.position.y = 1.35; grp.add(band);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.06, d + 0.03), cyanMat); top.position.y = H - 0.29; grp.add(top);
+    });
   }
-  let gt = 0;
-  anims.push(dt => {
-    gt -= dt; if (gt > 0) return; gt = 0.09 + Math.random() * 0.08;
-    for (const m of gmats) { const src = artTex('g' + (1 + Math.floor(Math.random() * 6))); if (src.image) { m.map.image = src.image; m.map.needsUpdate = true; } m.map.offset.set(Math.random(), Math.random() < 0.3 ? Math.random() : m.map.offset.y); }
-  });
   // security doors: red laser-bar panels
   for (const d of MAP.doors) {
     const b = d.box, h = Math.min(b[4], H) - b[1];
@@ -831,7 +962,7 @@ function buildTube(x, z, H) {
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.78, 0.35, 16), metal); top.position.y = H - 0.17;
   const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, H - 0.7, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x3ab8ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   glass.position.y = H / 2;
-  const tex = artTex('g3').clone(); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 3); tex.needsUpdate = true;
+  const tex = loadArt('g3'); tex.repeat.set(2, 3);
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, H - 0.8, 16, 1, true), new THREE.MeshBasicMaterial({ map: tex, color: 0x6ad8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
   core.position.y = H / 2;
   for (const y of [0.4, H - 0.4]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.04, 6, 24), new THREE.MeshBasicMaterial({ color: 0x5ae0ff })); r.rotation.x = Math.PI / 2; r.position.y = y; g.add(r); }
@@ -1402,6 +1533,7 @@ export function setFov(f) { if (Math.abs(camera.fov - f) > 0.01) { camera.fov = 
 export function frame(dt, showVM) {
   clock.t += dt;
   updateFX(dt);
+  GLITCH_T.value = clock.t;
   for (const a of anims) a(dt);
   if (TEX.pixel) { TEX.pixel.offset.y = (TEX.pixel.offset.y - dt * 0.7) % 1; if (Math.random() < 0.2) TEX.pixel.offset.x = Math.random(); }
   renderer.clear();
