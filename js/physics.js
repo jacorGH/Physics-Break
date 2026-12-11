@@ -24,7 +24,7 @@ export function groundAt(x, z, r, y, maxUp = 0.05) {
 }
 
 // Clip passes through thin walls and objects, never thick rock, doors or hardened walls
-const CLIP_MATS = new Set(['crate', 'container', 'boulder', 'crystalrock', 'pillar', 'rail', 'thinrock', 'glitchwall', 'console', 'labcrate', 'rune', 'base', 'tube']);
+const CLIP_MATS = new Set(['crate', 'container', 'boulder', 'crystalrock', 'pillar', 'rail', 'thinrock', 'glitchwall', 'console', 'labcrate', 'rune', 'base', 'tube', 'stall']);
 export function clippable(b) { return CLIP_MATS.has(b[6]) || Math.min(b[3] - b[0], b[5] - b[2]) <= 0.9; }
 
 function moveAxis(body, axis, delta, phased) {

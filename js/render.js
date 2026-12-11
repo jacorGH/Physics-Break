@@ -284,6 +284,7 @@ const CITY_MATS = {
   base: { c: 0xffffff, t: 's_panel', s: 3 }, pillar: { c: 0xd4d8e0, t: 's_plate', s: 1.2 }, roof: { c: 0xb0b8c4, t: 's_plate', s: 2 },
   container: { c: 0xffffff, t: 's_plate', s: 1.6 }, rail: { c: 0xc8ccd4, t: 's_plate', s: 1 }, walk: { c: 0xc4c8d0, t: 's_grille', s: 1.2 },
   crate: { c: 0xffffff, t: 'crate_or', fit: true },
+  ledge: { c: 0xb8bfcc, t: 's_panel', s: 2 }, stall: { c: 0xffffff, t: 'crate_dk', fit: true },
 };
 // cheap 3D value noise for rocky surfaces
 function hash3(x, y, z) {
@@ -308,15 +309,16 @@ let hemi, sun, rim;
 function buildBoxes() {
   const cave = MAP.theme === 'cave', gridMap = !!MAP.grid;
   const groups = {};
-  const solid = BOXES.filter(b => b[6] === 'rock' || b[6] === 'ceil' || b[6] === 'labwall' || b[6] === 'labceil');
+  const solid = BOXES.filter(b => b[6] === 'rock' || b[6] === 'ceil' || b[6] === 'labwall' || b[6] === 'labceil' || b[6] === 'bldg');
   const hidden = (x, y, z) => {
     if (x < BOUNDS.x0 - 0.01 || x > BOUNDS.x1 + 0.01 || z < BOUNDS.z0 - 0.01 || z > BOUNDS.z1 + 0.01) return true;
     for (const b of solid) if (x > b[0] && x < b[3] && y > b[1] && y < b[4] && z > b[2] && z < b[5]) return true;
     return false;
   };
   const AMP = 0.32;
-  const city = MAP.theme === 'shrine';
+  const city = MAP.theme === 'shrine' || MAP.theme === 'street';
   for (const b of BOXES) {
+    if (b[6] === 'bldg') continue; // street building fronts are drawn in buildStreetDecor
     if (city && b[6] === 'rune') continue; // glitch-through walls, drawn in buildShrineDecor
     if (b[6].startsWith('door') || b[6] === 'glitchwall') continue; // drawn on their own (they animate)
     if (MAP.theme === 'lab' && ['labwall', 'labceil', 'console', 'crate', 'tube'].includes(b[6])) continue; // art tiles in buildLabDecor
@@ -348,7 +350,7 @@ function buildBoxes() {
       } else G.uv.push(u * us, w * us);
       let ao = 0.62 + 0.38 * Math.min(1, Math.max(0, v[1]) / 1.6);
       if (cave) ao *= 0.85 + rockNoise(v[0] * 2, v[1] * 2, v[2] * 2) * 0.25;
-      const lift = city ? 1.45 : 1; // the street pack is painted for night; daylight needs it brighter
+      const lift = MAP.theme === 'shrine' ? 1.45 : 1; // the street pack is painted for night; daylight needs it brighter
       G.col.push(base.r * tint * ao * lift, base.g * tint * ao * lift, base.b * tint * ao * lift);
     };
     for (const [n, q] of faces) {
@@ -656,29 +658,7 @@ function buildShrineDecor() {
     geo.computeVertexNormals();
     WG.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: TEX.dayWindows, vertexColors: true })));
   }
-  // the SYSOP spire with its rotating rings (landmark from the key art)
-  {
-    const g = new THREE.Group();
-    const white = new THREE.MeshLambertMaterial({ color: 0xc8dcf2 });
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(5, 11, 150, 16), white); shaft.position.y = 75;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(5, 50, 16), white); tip.position.y = 175;
-    g.add(shaft, tip);
-    for (const [y, r, sp] of [[70, 26, 0.12], [105, 20, -0.18], [132, 15, 0.25]]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 1.2, 8, 48), white);
-      ring.position.y = y; ring.rotation.x = Math.PI / 2 + 0.12;
-      const glowR = new THREE.Mesh(new THREE.TorusGeometry(r, 0.35, 6, 48), new THREE.MeshBasicMaterial({ color: 0x3ad8ff }));
-      glowR.position.y = y - 0.8; glowR.rotation.x = Math.PI / 2 + 0.12;
-      g.add(ring, glowR);
-      anims.push(dt => { ring.rotation.z += dt * sp; glowR.rotation.z += dt * sp; });
-    }
-    // wide disc decks around the spire, rimmed with light
-    for (const [y, r] of [[48, 30], [88, 22]]) {
-      const deck = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.92, 2.2, 40), white); deck.position.y = y; g.add(deck);
-      const rimG = new THREE.Mesh(new THREE.TorusGeometry(r, 0.45, 6, 64), new THREE.MeshBasicMaterial({ color: 0x8ae8ff })); rimG.rotation.x = Math.PI / 2; rimG.position.y = y + 1.1; g.add(rimG);
-    }
-    g.position.set(20, -1, -175);
-    WG.add(g);
-  }
+  buildSpire(20, -175, false); // the SYSOP spire with its rotating rings (landmark from the key art)
   // big concrete slabs drifting in the sky, with hazard-yellow edges (key art)
   for (const [x, y, z, w, d, ry] of [[-52, 18, 32, 9, 6, 0.3], [58, 24, -36, 11, 7, -0.5], [42, 15, 48, 7, 5, 0.9], [-48, 27, -50, 12, 8, -0.2], [72, 19, 16, 8, 6, 0.6], [-74, 22, -8, 10, 6, 1.2]]) {
     const sg = new THREE.Group();
@@ -715,6 +695,29 @@ function buildShrineDecor() {
     list.push({ k, x: Math.cos(a) * r * (i < 14 ? 1.2 : 1), y: i < 14 ? rnd(9, 15) : rnd(10, 45), z: Math.sin(a) * r * (i < 14 ? 0.7 : 1), s: k === 'barrel' ? 1 : rnd(0.6, i < 14 ? 1.4 : 3.2) });
   }
   floatingDebris(list);
+}
+
+function buildSpire(x, z, night) {
+  const g = new THREE.Group();
+  const white = new THREE.MeshLambertMaterial({ color: night ? 0x2c3650 : 0xc8dcf2, emissive: night ? 0x0a1428 : 0x000000 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(5, 11, 150, 16), white); shaft.position.y = 75;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(5, 50, 16), white); tip.position.y = 175;
+  g.add(shaft, tip);
+  for (const [y, r, sp] of [[70, 26, 0.12], [105, 20, -0.18], [132, 15, 0.25]]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 1.2, 8, 48), white);
+    ring.position.y = y; ring.rotation.x = Math.PI / 2 + 0.12;
+    const glowR = new THREE.Mesh(new THREE.TorusGeometry(r, 0.35, 6, 48), new THREE.MeshBasicMaterial({ color: 0x3ad8ff }));
+    glowR.position.y = y - 0.8; glowR.rotation.x = Math.PI / 2 + 0.12;
+    g.add(ring, glowR);
+    anims.push(dt => { ring.rotation.z += dt * sp; glowR.rotation.z += dt * sp; });
+  }
+  // wide disc decks around the spire, rimmed with light
+  for (const [y, r] of [[48, 30], [88, 22]]) {
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.92, 2.2, 40), white); deck.position.y = y; g.add(deck);
+    const rimG = new THREE.Mesh(new THREE.TorusGeometry(r, 0.45, 6, 64), new THREE.MeshBasicMaterial({ color: 0x8ae8ff })); rimG.rotation.x = Math.PI / 2; rimG.position.y = y + 1.1; g.add(rimG);
+  }
+  g.position.set(x, -1, z);
+  WG.add(g);
 }
 
 // ---------------- caves ----------------
@@ -872,6 +875,164 @@ function buildCaveDecor() {
   for (const [x, y, z, c, I, d] of [[0, 4, 0, 0xb07cff, 60, 22], [-28, 4, 0, 0xcfefff, 50, 18], [28, 4, 0, 0xff8a5a, 50, 18], [-16, 4, -15, 0x5ff0ff, 35, 16], [16, 4, 15, 0x5ff0ff, 35, 16], [-16, 4, 15, 0xd070ff, 35, 16], [16, 4, -15, 0xd070ff, 35, 16]]) {
     const L = new THREE.PointLight(c, I, d, 2); L.position.set(x, y, z); WG.add(L);
   }
+}
+
+// ---------------- night street missions (Low Street) ----------------
+const STREET_LOW = ['f_door', 'f_shutter', 'f_neon', 'f_door2', 'f_alley', 'f_shutter', 'f_door', 'f_sysop', 'f_neon', 'f_door2'];
+let awningTex = null;
+function makeAwningTex() {
+  return canvasTex(64, (g, s) => {
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f4efe6' : '#e0308a'; g.fillRect(i * 8, 0, 8, s); }
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, s - 6, s, 6);
+  });
+}
+function buildStreetDecor() {
+  const grid = MAP.grid, C = MAP.cell, NZ = grid.length, NX = grid[0].length, WALLH = 12.2;
+  const at = (i, j) => (j < 0 || i < 0 || j >= NZ || i >= NX) ? '#' : grid[j][i];
+  const center = (i, j) => [MAP.x0 + (i + 0.5) * C, MAP.z0 + (j + 0.5) * C];
+  const Q = {};
+  const quad = (key, a, b, c, d, n) => {
+    const G = (Q[key] ||= { pos: [], nor: [], uv: [] }), uv = [0, 0, 1, 0, 1, 1, 0, 1];
+    for (const [p, k] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { G.pos.push(p[0], p[1], p[2]); G.nor.push(n[0], n[1], n[2]); G.uv.push(uv[k * 2], uv[k * 2 + 1]); }
+  };
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const faces = [];
+  // building fronts: a shop front at street level, lit windows above (street pack)
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    if (at(i, j) === '#') continue;
+    const [x, z] = center(i, j);
+    for (let k = 0; k < 4; k++) {
+      const [dx, dz] = DIRS[k];
+      if (at(i + dx, j + dz) !== '#') continue;
+      const wx = x + dx * C / 2, wz = z + dz * C / 2, t = [-dz, dx];
+      const L = [wx - t[0] * C / 2, wz - t[1] * C / 2], Rr = [wx + t[0] * C / 2, wz + t[1] * C / 2], n = [-dx, 0, -dz];
+      const face = (key, y0, y1) => quad(key, [L[0], y0, L[1]], [Rr[0], y0, Rr[1]], [Rr[0], y1, Rr[1]], [L[0], y1, L[1]], n);
+      const hh = hashCell(i, j, k);
+      face('F:' + STREET_LOW[hh % STREET_LOW.length], 0, 4.4);
+      face('W:f_windows', 4.4, 7.0); face('W:f_windows', 7.0, 9.6); face('W:f_windows', 9.6, WALLH);
+      faces.push({ x: wx - dx * 0.03, z: wz - dz * 0.03, ry: Math.atan2(n[0], n[2]), hh });
+    }
+  }
+  for (const key in Q) {
+    const [kind, name] = key.split(':'), G = Q[key], geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
+    const tex = tileTex(name);
+    WG.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex, color: kind === 'W' ? 0x6a7088 : 0x9aa0b4, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: kind === 'W' ? 0.5 : 0.32 })));
+  }
+  // neon signs and wall units on some fronts
+  const neon = (name, w, h, x, y, z, ry) => decal(cityProp(name), w, h, x, y, z, ry, { blending: THREE.AdditiveBlending, emissive: 0xffffff, emissiveMap: cityProp(name), color: 0x000000 });
+  for (const f of faces) {
+    if (f.hh % 7 === 0) neon(['n_cube', 'n_tri', 'n_arrow'][f.hh % 3], 1.3, 1.3, f.x, 5.4, f.z, f.ry);
+    else if (f.hh % 11 === 3) neon(f.hh % 2 ? 'n_pink' : 'n_cyan', 0.34, 1.6, f.x, 5.2, f.z, f.ry);
+    else if (f.hh % 13 === 5) decal(cityProp('p_ac'), 1.2, 0.9, f.x, 8.2, f.z, f.ry);
+  }
+  // market stalls: striped awnings on poles, a lamp under each
+  if (!awningTex) awningTex = makeAwningTex();
+  const poleMat = new THREE.MeshLambertMaterial({ color: 0x3a3e48 });
+  const awnMat = new THREE.MeshLambertMaterial({ map: awningTex, emissive: 0x401028, side: THREE.DoubleSide });
+  const stalls = [];
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    if (at(i, j) !== 'm') continue;
+    const [x, z] = center(i, j);
+    stalls.push({ i, j, x, z });
+    const g = new THREE.Group();
+    const awn = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.05, 1.7), awnMat); awn.position.set(0, 2.35, 0); awn.rotation.x = 0.18; g.add(awn);
+    for (const [px, pz] of [[-0.9, -0.75], [0.9, -0.75], [-0.9, 0.75], [0.9, 0.75]]) { const pole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.35, 0.06), poleMat); pole.position.set(px, 1.17, pz); g.add(pole); }
+    g.position.set(x, 0, z); g.rotation.y = (hashCell(i, j) % 2) * Math.PI; WG.add(g);
+    glowAt(x, 2.0, z, [0xffb060, 0xff3d9a, 0x3ad8ff][hashCell(i, j, 1) % 3], 2.2, 0.6);
+  }
+  // strings of party lights between neighbouring stalls (the market's signature)
+  const bulbs = [0xffd27a, 0xff3d9a, 0x3ad8ff];
+  let bn = 0;
+  for (const a of stalls) {
+    const b = stalls.filter(o => o.j === a.j && o.i > a.i).sort((p, q) => p.i - q.i)[0];
+    if (!b || b.i - a.i > 7) continue;
+    const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(4, Math.round(L / 0.7));
+    for (let k = 0; k <= n; k++) {
+      const u = k / n, sag = Math.sin(u * Math.PI) * 0.7;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: bulbs[bn++ % 3], blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+      sp.position.set(a.x + (b.x - a.x) * u, 3.4 - sag, a.z + (b.z - a.z) * u); sp.scale.set(0.42, 0.42, 1); WG.add(sp);
+    }
+  }
+  // the Sysop barricade: hazard stripes and red beacons on the street side
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    if (at(i, j) !== '3' || at(i, j + 1) !== '.') continue;
+    const [x, z] = center(i, j);
+    decal(TEX.hazard, 2, 0.6, x, 0.5, z + C / 2 + 0.02, 0, { transparent: false, depthWrite: true });
+    decal(TEX.hazard, 2, 0.6, x, 3.2, z + C / 2 + 0.02, 0, { transparent: false, depthWrite: true });
+    if (i % 2 === 0) decal(artTex('logo_sysop'), 1.6, 1.6, x + 1, 1.85, z + C / 2 + 0.03, 0, { transparent: false, depthWrite: true });
+    const beacon = glowAt(x, 3.85, z + 0.6, 0xff2a3a, 1.6, 0.8);
+    anims.push(() => { beacon.material.opacity = 0.35 + 0.45 * (Math.sin(clock.t * 5 + i) > 0 ? 1 : 0); });
+  }
+  // exit (the crew's roof door), checkpoints
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    const ch = at(i, j), [x, z] = center(i, j);
+    const gy = groundAt(x, z, 0.1, 8, 0) + 0.04;
+    if (ch === 'E') {
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: TEX.ring, color: 0xff3d9a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(x, gy, z); WG.add(ring);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 6, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3d9a, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      beam.position.set(x, gy + 3, z); WG.add(beam);
+      const sign = makeTextSprite('CREW', '#ff8ad0', 48, true); sign.position.set(x, gy + 3.2, z); sign.scale.set(1.6, 0.6, 1); WG.add(sign);
+      anims.push(dt => { ring.rotation.z += dt * 0.8; });
+    }
+    if (ch === 'C') {
+      const ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: TEX.ring, color: 0x35d6ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(x, gy, z); WG.add(ring);
+    }
+  }
+  // Clip walls: concrete with glitch breaking through
+  for (const b of BOXES) if (b[6] === 'glitchwall') glitchBox(b, tileTex('s_panel'), 2.5, 0xb0b8cc, ['g1', 'g3'], 'city');
+  // street props: cut-outs that turn to face you, along the walls
+  const props = [];
+  const PROPS = ['p_trash', 'p_cone', 'p_hydrant', 'p_bollard_b', 'p_wetsign', 'p_bollard_r', 'p_cone', 'p_dumpster'];
+  const PH = { p_trash: 1.05, p_cone: 0.8, p_hydrant: 0.95, p_bollard_b: 1.05, p_bollard_r: 1.05, p_wetsign: 1.0, p_dumpster: 1.45 };
+  for (const f of faces) {
+    if (f.hh % 9 !== 2) continue;
+    const name = PROPS[(f.hh >> 2) % PROPS.length], tex = cityProp(name), h = PH[name];
+    const px = f.x + Math.sin(f.ry) * 0.6, pz = f.z + Math.cos(f.ry) * 0.6;
+    if (groundAt(px, pz, 0.3, 2, 0) > 0.1) continue;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }));
+    m.geometry.translate(0, 0.5, 0);
+    m.userData.setSize = () => { const a = tex.image ? tex.image.width / tex.image.height : 1; m.scale.set(h * a, h, 1); };
+    m.userData.setSize(); m.position.set(px, 0, pz); WG.add(m); props.push(m);
+  }
+  anims.push(() => { for (const m of props) m.rotation.y = Math.atan2(camera.position.x - m.position.x, camera.position.z - m.position.z); });
+  // puddles and markings on the wet street
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    if (at(i, j) !== '.') continue;
+    const hh = hashCell(i, j, 7);
+    if (hh % 17 !== 0) continue;
+    const [x, z] = center(i, j);
+    const m = decal(tileTex(hh % 2 ? 's_manhole' : 's_wet'), 1.8, 1.8, x, 0.012, z, 0, { transparent: false, depthWrite: true });
+    m.rotation.set(-Math.PI / 2, 0, (hh % 4) * Math.PI / 2);
+  }
+  // lights: neon pools along the streets
+  for (const [i, j, c] of MAP.lights || []) {
+    const [x, z] = center(i, j);
+    const L = new THREE.PointLight(c, 40, 20, 2); L.position.set(x, groundAt(x, z, 0.2, 8, 0) + 3.6, z); WG.add(L);
+  }
+  // night sky with stars, distant towers and the SYSOP spire
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 12), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: {},
+    vertexShader: 'varying vec3 vp; void main(){ vp = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: 'varying vec3 vp; float hs(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); } void main(){ vec3 d = normalize(vp); float y = clamp(d.y,0.0,1.0); vec3 c = mix(vec3(0.07,0.035,0.12), vec3(0.004,0.006,0.02), smoothstep(0.0,0.55,y)); float s = step(0.9972, hs(floor(d*260.0))) * smoothstep(0.08,0.35,y); c += vec3(0.9,0.92,1.0) * s; gl_FragColor = vec4(c,1.0);\n#include <colorspace_fragment>\n}',
+  }));
+  WG.add(sky);
+  const towerMat = new THREE.MeshLambertMaterial({ color: 0x141826, emissive: 0xffd8a0, emissiveMap: TEX.windows, emissiveIntensity: 0.55, map: TEX.windows });
+  for (let k = 0; k < 26; k++) {
+    const a = k / 26 * Math.PI * 2 + rnd(-0.05, 0.05), r = rnd(75, 130), w = rnd(10, 18), h = rnd(26, 70);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), towerMat); t.position.set(Math.cos(a) * r, h / 2 - 1, Math.sin(a) * r); t.rotation.y = -a; WG.add(t);
+  }
+  buildSpire(-10, -190, true);
+  floatingDebris([[-14, 18, -8, 'crate'], [10, 22, 4, 'barrel'], [2, 26, -14, 'cube'], [20, 17, 12, 'rock'], [-24, 24, 10, 'cube'], [-6, 30, 14, 'barrel'], [26, 28, -16, 'crate']].map(([x, y, z, k]) => ({ k, x, y, z, s: k === 'barrel' ? 1 : rnd(1, 2.2) })));
+  // wet street reflections
+  const ea = MAP.envAt || [Math.floor(NX / 2), Math.floor(NZ / 2)];
+  envAt = center(ea[0], ea[1]);
+  artManager.onLoad = () => { props.forEach(m => m.userData.setSize()); captureEnv(); };
+  setTimeout(captureEnv, 80);
 }
 
 // ---------------- lab missions (textures from the art sheets in art/tex) ----------------
@@ -1107,10 +1268,14 @@ export function makeDrone() {
     root.add(arm, rotor);
   }
   root.add(body, cap, band, socket, eye, glow);
+  // searchlight: a soft cone down and ahead of the drone (cyan while scanning, red once it has you)
+  const coneGeo = new THREE.CylinderGeometry(0.08, 1.6, 4.6, 20, 1, true); coneGeo.translate(0, -2.3, 0);
+  const beam = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0x3ad8ff, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  beam.rotation.x = -0.45; beam.position.set(0, 0, -0.2); root.add(beam);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: TEX.blob, transparent: true, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2; scene.add(blob);
   scene.add(root);
-  return { root, eye, glow, rotors, blob, body };
+  return { root, eye, glow, rotors, blob, body, beam };
 }
 export function updateDrone(d, e, dt) {
   d.root.position.set(e.pos.x, e.pos.y + 0.3, e.pos.z);
@@ -1121,10 +1286,22 @@ export function updateDrone(d, e, dt) {
   const col = dead ? 0x111111 : e.state === 'alert' ? 0xff3048 : 0x3ad8ff; // cyan scanning, red when it has seen you
   d.eye.material.color.set(col);
   d.glow.visible = !dead; d.glow.material.color.set(col);
+  d.beam.visible = !dead; d.beam.material.color.set(col); d.beam.material.opacity = e.state === 'alert' ? 0.16 : 0.1;
   d.blob.position.set(e.pos.x, 0.02, e.pos.z); d.blob.visible = !dead;
 }
 
 export function makePickup(type) {
+  if (type === 'w') { // a weapon on a glowing stand
+    const g = new THREE.Group(), metal = new THREE.MeshPhongMaterial({ color: 0x8a94a2, shininess: 70 }), dark = new THREE.MeshPhongMaterial({ color: 0x24282f });
+    const part = (w, h, d, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); };
+    part(0.62, 0.14, 0.12, metal, 0, 0, 0); part(0.12, 0.26, 0.08, dark, 0.06, -0.17, 0, 0.1); part(0.09, 0.18, 0.08, dark, -0.12, -0.14, 0, -0.3);
+    part(0.2, 0.06, 0.06, dark, 0.38, 0.01, 0); part(0.5, 0.02, 0.125, new THREE.MeshBasicMaterial({ color: 0x3ad8ff }), 0, 0.03, 0);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xff3d9a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.6 }));
+    glow.scale.set(1.6, 1.6, 1); g.add(glow);
+    const ring = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: TEX.ring, color: 0xff3d9a, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = -0.66; g.add(ring);
+    WG.add(g); return g;
+  }
   // icon sprites from the art sheet
   const icon = { h: 'health', a: 'ammo', b: 'bandwidth', k: 'key' }[type] || 'shield';
   const col = { h: 0x5dff86, a: 0xffb040, b: 0x3ad8ff, k: 0xffd75a }[type] || 0xffffff;
@@ -1143,6 +1320,7 @@ export function makePickup(type) {
 const THEMES = {
   shrine: { fog: [0xc8def4, 60, 240], bg: 0x9cc8f0, hemi: [0xe4eeff, 0x8a7a66, 1.55], sun: [0xfff0d8, 2.7], rim: 0.45 },
   cave: { fog: [0x0c1418, 18, 62], bg: 0x060a0c, hemi: [0xa8c8e0, 0x5a4a5a, 1.85], sun: [0x9ab8ff, 0.5], rim: 0.25 },
+  street: { fog: [0x0e0a20, 26, 90], bg: 0x05060f, hemi: [0x7080c0, 0x2a2034, 1.15], sun: [0x8a9cff, 0.45], rim: 0.35 },
   lab: { fog: [0x0c1428, 26, 80], bg: 0x040810, hemi: [0xb4ccff, 0x2c3654, 1.6], sun: [0xcfe0ff, 0.4], rim: 0.25 },
 };
 export function buildWorld() {
@@ -1152,7 +1330,7 @@ export function buildWorld() {
   }
   WG = new THREE.Group(); scene.add(WG); anims.length = 0; labFloorMat = null; envAt = null;
   buildBoxes();
-  if (MAP.theme === 'cave') buildCaveDecor(); else if (MAP.theme === 'lab') buildLabDecor(); else buildShrineDecor();
+  if (MAP.theme === 'cave') buildCaveDecor(); else if (MAP.theme === 'lab') buildLabDecor(); else if (MAP.theme === 'street') buildStreetDecor(); else buildShrineDecor();
   buildPads(); buildLanterns();
   const th = THEMES[MAP.theme] || THEMES.shrine;
   scene.fog.color.set(th.fog[0]); scene.fog.near = th.fog[1]; scene.fog.far = th.fog[2];

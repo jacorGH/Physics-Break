@@ -5,7 +5,7 @@
 A phone-first first-person shooter. Since the Crash, the physical world behaves like buggy software, and some people can exploit it: they clip through thin walls, switch off gravity, warp across rooms and roll fallen friends back. The corp SYSOP patches those bugs; the GLITCH crews want them free.
 
 Two ways to play:
-- **Campaign:** short missions with secrets, par times and medals. Mission 1, *Hard Reset*, is playable now; the other ten are on the mission board as "coming in a later update".
+- **Campaign:** short missions with secrets, par times and medals. Missions 1, *Hard Reset* (the Sysop lab), and 2, *Low Street* (a night market and rooftops), are playable; the other nine are on the mission board as "coming in a later update". After a mission, **Next mission** goes straight to the next briefing.
 - **Root Run:** team play with friends over P2P (4-character codes), bots filling empty spots. Two maps: Shrine District and Hollow Deep.
 
 ## Art direction
@@ -55,6 +55,9 @@ Missions are drawn as text grids in `js/campaign.js` (2 m per character), so a l
 | `R` | red security door |
 | `o` | glowing stasis tube (solid, Clip-able) |
 | `x` | explosive red barrel (a physics prop: shoot it, shove it, Ragdoll it) |
+| `1` `2` `3` `4` | raised block or rooftop, 1.2 / 2.4 / 3.6 / 4.8 m high (street missions) |
+| `m` | market stall (cover, Clip-able) |
+| `w` | weapon pickup (the mission's `weapon`) |
 | `S` | player start |
 | `E` | exit lift |
 | `C` | checkpoint |

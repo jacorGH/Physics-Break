@@ -199,11 +199,17 @@ export function setMap(id) {
 // c  console (cover)                 r  crate (cover)
 // R  red security door (needs the red access token)     o  glowing stasis tube (solid)
 // x  explosive barrel (a physics prop, not a wall: it can be pushed, shot and thrown)
+// Street missions (def.theme = 'street'): open night sky, '#' = 12 m building fronts, plus
+// 1 2 3 4  raised block / rooftop 1.2, 2.4, 3.6, 4.8 m high (jump 1.2 m; Lowgrav for more)
+// m  market stall (cover, Clip-able)          w  weapon pickup (def.weapon)
+// def.raised = {'i,j': height} lifts any other cell (an exit or a secret on a rooftop)
 // Every other character is floor with something on it; the mission script decides what.
-const MISSION_STRUCT = new Set(['#', '|', '-', 'c', 'r', 'R', 'o']);
+const MISSION_STRUCT = new Set(['#', '|', '-', 'c', 'r', 'R', 'o', '1', '2', '3', '4', 'm']);
 export function setMissionMap(def) {
   BOXES.length = 0; B = BOXES;
-  const grid = def.grid, NZ = grid.length, NX = grid[0].length, C = 2, CEIL = def.ceil || 4.5;
+  const street = def.theme === 'street';
+  const grid = def.grid, NZ = grid.length, NX = grid[0].length, C = 2, CEIL = def.ceil || (street ? 8 : 4.5);
+  const WALL = street ? 12 : CEIL + 0.5;
   const x0 = -NX * C / 2, z0 = -NZ * C / 2;
   const cx = (i) => x0 + i * C, cz = (j) => z0 + j * C;
   const used = grid.map(r => r.split('').map(() => false));
@@ -213,7 +219,7 @@ export function setMissionMap(def) {
     let h = 1;
     outer: while (j + h < NZ) { for (let k = 0; k < w; k++) if (used[j + h][i + k] || grid[j + h][i + k] !== '#') break outer; h++; }
     for (let a = 0; a < h; a++) for (let k = 0; k < w; k++) used[j + a][i + k] = true;
-    box(cx(i), 0, cz(j), cx(i + w), CEIL + 0.5, cz(j + h), 'labwall');
+    box(cx(i), 0, cz(j), cx(i + w), WALL, cz(j + h), street ? 'bldg' : 'labwall');
   }
   MAP.cells = []; MAP.doors = []; MAP.barrels = [];
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
@@ -224,15 +230,18 @@ export function setMissionMap(def) {
     else if (ch === 'c') box(mx - 0.6, 0, mz - 0.45, mx + 0.6, 1.1, mz + 0.45, 'console');
     else if (ch === 'r') box(mx - 0.7, 0, mz - 0.7, mx + 0.7, 1.4, mz + 0.7, 'crate');
     else if (ch === 'o') box(mx - 0.75, 0, mz - 0.75, mx + 0.75, CEIL + 0.5, mz + 0.75, 'tube');
+    else if (ch >= '1' && ch <= '4') box(cx(i), 0, cz(j), cx(i) + C, 1.2 * (+ch), cz(j) + C, 'ledge');
+    else if (ch === 'm') box(mx - 0.8, 0, mz - 0.6, mx + 0.8, 1.1, mz + 0.6, 'stall');
     else if (ch === 'R') { box(cx(i), 0, cz(j), cx(i) + C, CEIL + 0.5, cz(j) + C, 'door_red'); MAP.doors.push({ key: 'red', box: B[B.length - 1], x: mx, z: mz, open: false }); }
     if (ch !== '#' && !MISSION_STRUCT.has(ch) && ch !== '.') MAP.cells.push({ ch, i, j, x: mx, z: mz });
   }
-  box(x0, CEIL, z0, -x0, CEIL + 1, -z0, 'labceil');
+  for (const k in def.raised || {}) { const [i, j] = k.split(',').map(Number); box(cx(i), 0, cz(j), cx(i) + C, def.raised[k], cz(j) + C, 'ledge'); }
+  if (!street) box(x0, CEIL, z0, -x0, CEIL + 1, -z0, 'labceil');
   Object.assign(BOUNDS, { x0, x1: -x0, z0, z1: -z0, ceil: CEIL - 0.05 });
   setArr(PADS, []); setArr(LANTERNS, []);
   SPAWNS[0] = []; SPAWNS[1] = [];
   MAP.grid = grid; MAP.cell = C; MAP.x0 = x0; MAP.z0 = z0; MAP.floor = 0; MAP.ceil = CEIL; MAP.lowCeil = CEIL;
-  MAP.id = def.id; MAP.theme = 'lab'; MAP.name = def.name; MAP.lights = def.lights || [];
+  MAP.id = def.id; MAP.theme = street ? 'street' : 'lab'; MAP.name = def.name; MAP.lights = def.lights || [];
   MAP.floorLogos = def.floorLogos || []; MAP.envAt = def.envAt || null;
   MAP.version = (MAP.version || 0) + 1;
 }

@@ -1,6 +1,6 @@
 # Physics Break — build guide
 
-For anyone, person or AI, who continues building this game. Read **Golden rules** first, then use the recipe in **Recipes** that matches your task. Every fact here describes version **0.7.0** (December 2026). When code and this guide disagree, the code wins: fix the guide in the same change.
+For anyone, person or AI, who continues building this game. Read **Golden rules** first, then use the recipe in **Recipes** that matches your task. Every fact here describes version **0.8.0** (December 2026). When code and this guide disagree, the code wins: fix the guide in the same change.
 
 ---
 
@@ -22,11 +22,11 @@ For anyone, person or AI, who continues building this game. Read **Golden rules*
 
 | Mode | What it is | Code |
 |---|---|---|
-| Campaign | Solo missions drawn as text grids: objectives, keys and doors, secrets, checkpoints, par time and a medal. Mission 1 *Hard Reset* is playable; 2–11 show as "coming soon". | `js/campaign.js` |
+| Campaign | Solo missions drawn as text grids: objectives, keys and doors, secrets, checkpoints, par time and a medal. Mission 1 *Hard Reset* (lab) and Mission 2 *Low Street* (night street) are playable; 3–11 show as "coming soon". | `js/campaign.js` |
 | Root Run | Team play, 1–8 humans plus bots, over P2P with 4-character codes. Carry the Root Key to your uplink and hold it 3 s, or wipe the other team. Best of 5 (first to 3). | `js/game.js` (`hostRules`) |
 | Practice | Root Run alone against bots. | `mode: 'solo'` |
 
-Maps: **Shrine District** (`shrine`, the sunny plaza with the SYSOP spire) and **Hollow Deep** (`cave`). Campaign levels use the lab look (`lab`).
+Maps: **Shrine District** (`shrine`, the sunny plaza with the SYSOP spire) and **Hollow Deep** (`cave`). Campaign levels use the lab look (`lab`) or the night street look (`street`, set by the mission's `theme`).
 
 ---
 
@@ -199,7 +199,7 @@ Maps: **Shrine District** (`shrine`, the sunny plaza with the SYSOP spire) and *
 
 ## 10. Rendering (`js/render.js`)
 
-- **One group per map.** `buildWorld()` throws away the old `WG` group (disposing geometry and materials) and builds: `buildBoxes()` (box meshes merged per texture), then the theme's decor (`buildShrineDecor`, `buildCaveDecor` or `buildLabDecor`), pads and lanterns, then fog, sky colour and lights from `THEMES`.
+- **One group per map.** `buildWorld()` throws away the old `WG` group (disposing geometry and materials) and builds: `buildBoxes()` (box meshes merged per texture), then the theme's decor (`buildShrineDecor`, `buildCaveDecor`, `buildLabDecor` or `buildStreetDecor`; the SYSOP spire comes from `buildSpire(x, z, night)`), pads and lanterns, then fog, sky colour and lights from `THEMES`.
 - **Anything added straight to `scene`** (characters, barrels, particles) is not in `WG`: it must be removed by its owner (`removeCharacter`, `syncProps([], 0)`, particles time out).
 - **Textures:** two sources.
   - Drawn in code: `TEX.*` in `makeTextures()` (glow, ring, blob, pixel, barrel, star, reticle, scorch, …).
@@ -243,7 +243,13 @@ Maps: **Shrine District** (`shrine`, the sunny plaza with the SYSOP spire) and *
 | `onKey`, `onDoor` | lines, objective and marker after taking the key / opening the door |
 | `secrets` | one line per secret, in order found |
 | `outro` | last radio line |
-| `ceil` | ceiling height (default 4.5 m) |
+| `ceil` | ceiling height (default 4.5 m lab, 8 m street: an invisible lid so Lowgrav can't leave the level) |
+| `theme` | `'street'` for open-sky night streets (12 m building fronts, no ceiling mesh); default lab |
+| `raised` | `{'i,j': height}` lifts a cell that also holds a letter (an exit or secret on a roof) |
+| `patrols` | `{'i,j': [[i, j], …]}` route cells for the enemy that starts at `i,j` while it hasn't seen you |
+| `weapon`, `onWeapon` | primary handed over by the `w` pickup; lines, objective and marker after taking it |
+| `droneAlt` | drone hover height (default 2.5 m) |
+| `leaveStart` | `{row, obj}`: objective shown once the player first reaches that row |
 
 ### Grid legend (2 m per character)
 | Char | Meaning |
@@ -256,6 +262,9 @@ Maps: **Shrine District** (`shrine`, the sunny plaza with the SYSOP spire) and *
 | `o` | glowing stasis tube (solid, Clip-able) |
 | `R` | red security door (opens with the red token) |
 | `x` | explosive barrel (physics prop) |
+| `1` `2` `3` `4` | raised block / rooftop 1.2, 2.4, 3.6, 4.8 m (a jump climbs 1.2 m; Lowgrav goes higher) |
+| `m` | market stall (cover, Clip-able) |
+| `w` | weapon pickup |
 | `S` | player start · `E` exit lift · `C` checkpoint ring |
 | `k` | red access token · `h` health · `a` ammo · `b` bandwidth · `$` secret |
 | `d` | drone · `e` enforcer |
@@ -312,7 +321,7 @@ Each recipe lists every file to touch. Finish every recipe with **section 16 (Re
 3. Write `triggers` for the letters you placed, `onKey` / `onDoor` if there is a red door, one `secrets` line per `$`, `intro` and `outro`.
 4. In `MISSIONS`, replace `COMING(2, …)` with `M2`.
 5. Check it: start it from the mission board, walk it start to finish, find every secret, and make sure every enemy can reach you (no enemy stuck in a 1-cell pocket). `tests/mission1_full_run.py` shows how to drive a mission by teleporting to cells.
-6. Ideas already planned for missions 2–11 are in the design doc ("Campaign" table). Mission 2 *Low Street* is a night market and rooftops: use the street pack textures (`art/city`) for its look; this needs a `MAP.theme = 'street'` decor function modelled on `buildLabDecor` and `buildShrineDecor`.
+6. Ideas for missions 3–11 are in the design doc ("Campaign" table). Pick the look with `theme`: lab (default) or `'street'` (see `M2`). Before drawing, check the route with a quick reachability script (walk and jump 1.25 m up, Lowgrav any height, Clip through `|` `-`), as was done for Mission 2.
 
 ### Add an enemy type
 1. `js/campaign.js` → `ENEMY`: `{ hp, r, h, speed, sight, dmg, rate, acc }`.
@@ -349,12 +358,12 @@ Stats next to `BARREL` in `data.js`; placement list in the map; branch on `b.kin
 ```
 sh tests/run_all.sh
 ```
-Six tests print `PASS`/`FAIL`: Mission 1 end to end, Mission 1 enemies, a Mission 1 barrel kill, skills and the ring gesture, two players over P2P (hits, barrels, Clip, host leaving), and a plaza match with bots. `tests/screenshots_plaza.py` saves screenshots to compare with the key art.
+Seven tests print `PASS`/`FAIL`: Mission 1 end to end, Mission 1 enemies, a Mission 1 barrel kill, Mission 2 end to end, skills and the ring gesture, two players over P2P (hits, barrels, Clip, host leaving), and a plaza match with bots. `tests/screenshots_plaza.py` saves screenshots to compare with the key art.
 
 **On the phone** after every push (open the game twice so the new version loads):
 1. The title screen shows the new version number.
 2. Practice on both maps: move, look, shoot, Clip through a lane wall, blow up a barrel.
-3. Campaign → Mission 1 to the first enforcer.
+3. Campaign → Mission 1 to the first enforcer, and Mission 2 over the barricade with Lowgrav.
 4. Host a match, join from a second phone with the code, shoot each other once.
 5. Settings → Glow effects off and on; Battery saver graphics.
 
@@ -390,7 +399,7 @@ Six tests print `PASS`/`FAIL`: Mission 1 end to end, Mission 1 enemies, a Missio
 
 ## 18. What to build next (in order)
 
-1. **Mission 2 *Low Street*** (night market and rooftops; new tools Lowgrav + Chatterbox SMG; drone patrols). Done when it is playable start to finish with 3 secrets, a par time and a passing test like `mission1_full_run.py`.
+1. ~~Mission 2 *Low Street*~~ — done in 0.8.0 (`tests/mission2_full_run.py`).
 2. **Mission 3 *Server Shrine*** on the plaza map: steal a Root Key against SYSOP troopers; new tool Overclock.
 3. **Mission 4 *Firmware*** boss: the Auditor, a walker that drops Hotfix fields that switch your exploits off.
 4. **Co-op campaign** over the same P2P code (the host runs `Campaign`; enemies join the snapshot).

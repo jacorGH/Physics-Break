@@ -7,6 +7,7 @@ These drive the real game in headless Chromium (software WebGL, no GPU needed). 
 | `mission1_full_run.py` | Mission 1 can be finished: Clip out of the cell, red token, 3 secrets, red door, freight lift, medal. |
 | `mission1_enemies.py` | All 9 Mission 1 enemies can be shot down with the Backup pistol. |
 | `mission1_barrel.py` | Shooting a red barrel next to an enforcer kills it, credits the player and launches the body. |
+| `mission2_full_run.py` | Mission 2: Lowgrav carries you over the barricade (real touch input), the SMG pickup works, drones patrol, all 11 enemies go down, 3 secrets (one on the roof), the rooftop exit, a medal. |
 | `skills_and_ring.py` | A wall blocks you, Clip passes through it, Warp and Lowgrav work, the two-finger ring swipe opens, a wrong swipe does not. |
 | `p2p_two_players.py` | Two browsers over P2P: guest hits count on the host, a barrel the guest shoots explodes for both, the Clip flag syncs, the guest notices when the host leaves. |
 | `pvp_smoke.py 844 390` | A Root Run round on the plaza with bots starts and plays. |

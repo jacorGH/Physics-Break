@@ -57,6 +57,7 @@ const M1 = {
     [5.5, 'But your body still glitches. The wall in front of you is thinner than it looks. Hit CLIP and walk through it.'],
   ],
   objective0: 'Clip through the front wall of your cell',
+  leaveStart: { row: 4, obj: 'Get out of the cell block' },
   triggers: {
     T: { say: ['Sysop guard in the office up ahead. You still have your Backup pistol. They never scan glitch storage.'], obj: 'Get to the lab hall' },
     C: { say: ['Lab hall. Drones and two ops. Use the consoles for cover, and Clip if you get pinned: bullets pass right through you.', 'The red access token is in the security office, top right of the hall.'], obj: 'Find the red access token', mark: 'k' },
@@ -73,10 +74,75 @@ const M1 = {
   outro: 'Lift is moving. Welcome back to the Low, Ghost. Next stop: the crew.',
 };
 
+const M2 = {
+  id: 'm2', ep: 1, num: 2, name: 'Low Street', par: 420, theme: 'street',
+  brief: 'The freight lift drops you into the Low, the night market under the Sysop towers. The crew is waiting on a rooftop across the market. Sysop has sealed the alleys and put drones on night patrol. Your body still remembers how to switch gravity off.',
+  goals: ['Float over the Sysop barricade', 'Grab the Chatterbox SMG from the crew stash', "Climb to the crew's rooftop"],
+  tools: 'Lowgrav (exploit) \u00b7 Chatterbox SMG \u00b7 Clip',
+  loadout: { race: 'stock', primary: null, skills: ['clip', 'lowgrav'] },
+  weapon: 'smg',
+  startYaw: 0,
+  droneAlt: 3.6,
+  grid: [
+    '################################',
+    '#############......#####44E4|$##',
+    '##$##########......#####44444###',
+    '##-##########...a..#####3#######',
+    '#....###...........e####2#######',
+    '#..h.###..x.....d.......1....b.#',
+    '#........m....m.....m..V.....x.#',
+    '#..e.....m..d.m.....m......e...#',
+    '#.....x.......w..........r.....#',
+    '#........m....m.....m..........#',
+    '#..r.....m....m.e...m.....d....#',
+    '#.................C............#',
+    '#####.......U...........x..h####',
+    '##########.....##########.######',
+    '#$|...........d........#...a...#',
+    '###...#....C.......x...#...e...#',
+    '#.......................e......#',
+    '###########3333#################',
+    '#...........T..................#',
+    '#....................x...e.....#',
+    '#..............................#',
+    '#..S...........b.........h.....#',
+    '################################',
+  ],
+  // the exit and one secret sit up on the crew's rooftop
+  raised: { '26,1': 4.8, '29,1': 4.8 },
+  lights: [[5, 20, 0xff3d9a], [20, 19, 0x3ad8ff], [12, 15, 0xffb040], [11, 8, 0xff3d9a], [18, 8, 0x3ad8ff], [24, 9, 0xffc23a], [5, 10, 0x8a6aff], [26, 2, 0x3ad8ff]],
+  envAt: [15, 11],
+  facing: { '19,4': Math.PI, '3,7': -Math.PI / 2, '27,7': Math.PI / 2, '27,15': Math.PI, '24,16': Math.PI / 2, '25,19': Math.PI / 2 },
+  // drone patrol routes: the drone at 'i,j' loops through these cells while it hasn't spotted you
+  patrols: {
+    '16,5': [[9, 5], [22, 5]],
+    '12,7': [[12, 7], [12, 11], [4, 11], [4, 6]],
+    '26,10': [[26, 7], [29, 11], [22, 11]],
+    '14,14': [[4, 16], [21, 16], [21, 14]],
+  },
+  intro: [
+    [0.8, 'You made it out. This is the Low: the night market under the Sysop towers.'],
+    [6.5, "The crew is on a rooftop on the far side of the market. Sysop drones sweep the streets at night. Stay out of their lights."],
+  ],
+  objective0: 'Head for the market',
+  triggers: {
+    T: { say: ['Sysop sealed the alley with a barricade. Your body can switch gravity off: hit LOWGRAV, hold jump to rise, let go to drift down.'], obj: 'Float over the barricade' },
+    U: { say: ['Night market. Our stash is under the noodle stall in the middle: a Chatterbox SMG. Grab it.'], obj: 'Find the Chatterbox in the market', mark: 'w' },
+    V: { say: ["Crew's roof is up those stacked crates. Climb, or float."], obj: "Climb to the crew's rooftop", mark: 'E' },
+  },
+  onWeapon: { say: ['Chatterbox. Fast, loud, ugly. Perfect. Now get to the roof, north-east corner.'], obj: "Climb to the crew's rooftop", mark: 'E' },
+  secrets: [
+    'Under the alley stairs: a tag that says "the walls are thinner at night."',
+    'A dead drop. Somebody left a full kit for the next ghost through.',
+    'The best view in the Low. From up here you can see the Server Shrine glowing.',
+  ],
+  outro: "You're in. Meet the crew, Ghost. Next job: the Server Shrine.",
+};
+
 const COMING = (num, ep, name, tools) => ({ id: 'm' + num, ep, num, name, tools, soon: true });
 export const MISSIONS = [
   M1,
-  COMING(2, 1, 'Low Street', 'Lowgrav · Chatterbox'),
+  M2,
   COMING(3, 1, 'Server Shrine', 'Overclock'),
   COMING(4, 1, 'Firmware', 'Boss: the Auditor'),
   COMING(5, 2, 'Hollow Deep', 'Warp'),
@@ -117,7 +183,7 @@ export class Campaign {
     this.secretTotal = MAP.cells.filter(c => c.ch === '$').length;
     for (const c of MAP.cells) {
       if (c.ch === 'd' || c.ch === 'e') this.spawnEnemy(c.ch === 'd' ? 'drone' : 'enforcer', c);
-      if ('hab'.includes(c.ch)) this.addPickup(c.ch, c.x, c.z);
+      if ('habw'.includes(c.ch)) this.addPickup(c.ch, c.x, c.z);
       if (c.ch === 'k') this.addPickup('k', c.x, c.z);
     }
     this.enemyTotal = this.enemies.length;
@@ -139,6 +205,7 @@ export class Campaign {
     if (this.markCh === 'R') { const d = MAP.doors.find(d => !d.open); return d ? { x: d.x, y: 2, z: d.z } : null; }
     const c = MAP.cells.find(c => c.ch === this.markCh);
     if (this.markCh === 'k' && this.keys.has('red')) return null;
+    if (this.markCh === 'w' && this.gotWeapon) return null;
     return c ? { x: c.x, y: 1.2, z: c.z } : null;
   }
   placePlayer(p, at) {
@@ -160,6 +227,8 @@ export class Campaign {
       onGround: true, stunT: 0, launchT: 0, strafe: 1, strafeT: 0, deadT: 0, bob: Math.random() * 6,
     };
     e.rpos = e.pos; e.rvel = e.vel; e.ryaw = e.yaw; e.rpitch = 0;
+    const route = this.def.patrols && this.def.patrols[c.i + ',' + c.j];
+    if (route) { e.patrol = route.map(([i, j]) => ({ x: MAP.x0 + (i + 0.5) * MAP.cell, z: MAP.z0 + (j + 0.5) * MAP.cell })); e.pi = 0; }
     e.vis = type === 'drone' ? R.makeDrone() : R.makeCharacter({ lo: { race: 'stock' }, team: 0, name: ' ' });
     this.enemies.push(e);
     return e;
@@ -233,7 +302,8 @@ export class Campaign {
     const g = this.game, def = this.def;
     const { i, j, ch } = this.cellAt(me.pos.x, me.pos.z);
     // leaving the starting cell
-    if (!this.fired.has('_out') && j >= 4) { this.fired.add('_out'); this.setObjective('Get out of the cell block'); sfx('pickup', null, 0.4); }
+    const lv = def.leaveStart; // first objective change once you leave the start area (Mission 1: the cell block)
+    if (lv && !this.fired.has('_out') && j >= lv.row) { this.fired.add('_out'); this.setObjective(lv.obj); sfx('pickup', null, 0.4); }
     // pickups
     for (let k = this.pickups.length - 1; k >= 0; k--) {
       const p = this.pickups[k];
@@ -284,13 +354,22 @@ export class Campaign {
       if (b) { this.fired.add('_barrel'); this.msgQ.push({ t: this.time + 0.6, text: 'See that red barrel? Sysop stores coolant in it. Shoot it next to their goons. Or Ragdoll it at them, it pops on impact.' }); }
     }
     // exit
-    if (ch === 'E' && MAP.doors.every(d => d.open) && me.pos.y < 1) this.finish();
+    if (ch === 'E' && MAP.doors.every(d => d.open) && me.pos.y - groundAt(me.pos.x, me.pos.z, 0.1, me.pos.y + 0.1, 0.2) < 1) this.finish();
   }
 
   take(me, type) {
     if (type === 'h') { if (me.hp >= me.maxHp) return false; me.hp = Math.min(me.maxHp, me.hp + 35); this.game.ui.toast('+35 health'); }
     else if (type === 'a') { me.ammo.s.res += 24; if (me.lo.primary) me.ammo.p.res += Math.ceil(WEAPONS[me.lo.primary].mag * 0.75); this.game.ui.toast('Ammo'); }
     else if (type === 'b') { me.ess = me.essMax; this.game.ui.toast('Bandwidth refilled'); }
+    else if (type === 'w') {
+      const wid = this.def.weapon || 'smg', W = WEAPONS[wid];
+      me.lo = { ...me.lo, primary: wid };
+      me.ammo.p = { mag: W.mag, res: W.reserve };
+      this.game.setSlot(me, 'p', true);
+      this.gotWeapon = true;
+      this.game.ui.banner(W.name.toUpperCase(), 'Swap weapons from the ammo panel or the ring', '#ff3d9a');
+      const o = this.def.onWeapon; if (o) { o.say.forEach((t, k) => this.msgQ.push({ t: this.time + 0.8 + k * 4, text: t })); this.setObjective(o.obj, o.mark); }
+    }
     else if (type === 'k') {
       this.keys.add('red'); this.game.ui.banner('RED ACCESS TOKEN', 'Opens red security doors', '#ff5a6a');
       const o = this.def.onKey; if (o) { o.say.forEach((t, k) => this.msgQ.push({ t: this.time + 0.8 + k * 4, text: t })); this.setObjective(o.obj, o.mark); }
@@ -361,7 +440,11 @@ export class Campaign {
     } else {
       // idle: drift home, drones bob
       const hx = e.home.x - e.pos.x, hz = e.home.z - e.pos.z, hl = Math.hypot(hx, hz);
-      if (hl > 1.5) { wantX = hx / hl * 0.5; wantZ = hz / hl * 0.5; faceYaw = Math.atan2(-hx, -hz); }
+      if (e.patrol) { // walk the route, cell to cell
+        const wp = e.patrol[e.pi % e.patrol.length], px = wp.x - e.pos.x, pz = wp.z - e.pos.z, pl = Math.hypot(px, pz);
+        if (pl < 1) e.pi++;
+        else { wantX = px / pl * 0.55; wantZ = pz / pl * 0.55; faceYaw = Math.atan2(-px, -pz); }
+      } else if (hl > 1.5) { wantX = hx / hl * 0.5; wantZ = hz / hl * 0.5; faceYaw = Math.atan2(-hx, -hz); }
       else if (e.type === 'drone') faceYaw = e.yaw + dt * 0.4;
     }
     let ya = faceYaw - e.yaw; while (ya > Math.PI) ya -= Math.PI * 2; while (ya < -Math.PI) ya += Math.PI * 2;
@@ -377,7 +460,7 @@ export class Campaign {
     if (e.stunT <= 0) { e.vel.x += (wantX * sp - e.vel.x) * k; e.vel.z += (wantZ * sp - e.vel.z) * k; }
     if (e.type === 'drone') {
       e.bob += dt;
-      const alt = Math.min(MAP.ceil - 1.2, 2.5 + Math.sin(e.bob * 1.3) * 0.3);
+      const alt = Math.min(MAP.ceil - 1.2, (this.def.droneAlt || 2.5) + Math.sin(e.bob * 1.3) * 0.3);
       e.vel.y += ((alt - e.pos.y) * 2 - e.vel.y) * Math.min(1, dt * 4);
       if (e.stunT > 0) e.vel.y -= 10 * dt;
     } else e.vel.y -= 20 * dt;

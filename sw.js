@@ -1,5 +1,5 @@
 // Bump VERSION on every push so installed copies pick up the update.
-const VERSION = 'physicsbreak-v0.7.0';
+const VERSION = 'physicsbreak-v0.8.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/main.js', 'js/game.js', 'js/render.js', 'js/physics.js', 'js/map.js', 'js/data.js', 'js/net.js',

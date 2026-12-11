@@ -210,6 +210,8 @@ function onMissionComplete(res) {
       <tr><td>Secrets</td><td>${res.secrets} / ${res.secretTotal}</td></tr>
       <tr><td>Rollbacks used</td><td>${res.deaths}</td></tr></table>`;
     $('tallyNext').textContent = next ? `Next: Mission ${next.num}, ${next.name}${next.soon ? ' (coming in a later update)' : ''}` : '';
+    $('tallyNextBtn').classList.toggle('hidden', !next || !!next.soon);
+    $('tallyNextBtn').onclick = () => { if (next && !next.soon) { sfx('click'); leaveMatch(true); openBrief(next); } };
     view.tallyShown = true; if (isRingOpen()) closeRing();
     refreshScreens();
   }, 2600);
