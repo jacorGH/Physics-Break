@@ -8,13 +8,16 @@ Two ways to play:
 - **Campaign:** short missions with secrets, par times and medals. Mission 1, *Hard Reset*, is playable now; the other ten are on the mission board as "coming in a later update".
 - **Root Run:** team play with friends over P2P (4-character codes), bots filling empty spots. Two maps: Shrine District and Hollow Deep.
 
+## Art direction
+The key art (`art/keyart.jpg`, also the app icon) sets the look: a bright, solid, industrial world where the rules visibly break. See `ART_DIRECTION.md` for the palette, motifs and rules.
+
 ## Put it on GitHub Pages
 1. Create a repository named `physics-break` and push this whole folder to it, keeping the folders as they are.
 2. In the repository, open **Settings → Pages**, set **Source** to **Deploy from a branch**, choose **main** and **/ (root)**, and save.
 3. Open `https://<your-username>.github.io/physics-break/` on your iPhone.
 4. For full-screen play, tap **Share → Add to Home Screen** and launch it from the icon.
 
-Every time you push an update, raise `VERSION` in `sw.js` (for example `physicsbreak-v0.3.1`), so installed copies refresh.
+Every time you push an update, raise `VERSION` in `sw.js` (for example `physicsbreak-v0.4.1`), so installed copies refresh.
 
 Saved settings, loadouts and campaign medals start fresh under the new name; that's expected.
 

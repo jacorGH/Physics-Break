@@ -1,11 +1,12 @@
 // Physics Break — all tuning numbers live here.
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 export const TITLE = 'PHYSICS BREAK';
 export const TAGLINE = 'Reality has bugs. Use them.';
 
 export const TEAMS = [
-  { name: 'SYSOP', tag: 'Corp security — patches reality', color: 0x35d6ff, css: '#35d6ff', dark: 0x0b4f66 },
-  { name: 'GLITCH', tag: 'Street crews — keep the exploits free', color: 0xff8a3d, css: '#ff8a3d', dark: 0x6b2a0a },
+  // colors come from the key art: SYSOP hazard yellow + red visors, GLITCH graffiti magenta + cyan visors
+  { name: 'SYSOP', tag: 'Corp security — patches reality', color: 0xffc23a, css: '#ffc23a', dark: 0x5a4210, visor: 0xff3a3a },
+  { name: 'GLITCH', tag: 'Street crews — keep the exploits free', color: 0xff3d9a, css: '#ff3d9a', dark: 0x5a1238, visor: 0x3ad8ff },
 ];
 
 // Builds: after the Crash some bodies render wrong. bw = bandwidth pool; bwRegen per second.

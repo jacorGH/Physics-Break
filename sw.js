@@ -1,11 +1,11 @@
 // Bump VERSION on every push so installed copies pick up the update.
-const VERSION = 'physicsbreak-v0.3.0';
+const VERSION = 'physicsbreak-v0.4.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/main.js', 'js/game.js', 'js/render.js', 'js/physics.js', 'js/map.js', 'js/data.js', 'js/net.js',
   'js/input.js', 'js/ring.js', 'js/hud.js', 'js/bots.js', 'js/audio.js', 'js/icons.js', 'js/campaign.js',
   'vendor/three.module.min.js', 'vendor/peerjs.min.js',
-  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/icon-180.png', 'art/keyart.jpg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
