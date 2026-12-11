@@ -150,6 +150,7 @@ async function joinMatch(code) {
   }
 }
 function practice() { initAudio(); net = null; startGame('solo'); }
+let pendingReload = null; // set when a new version is ready (see boot)
 function leaveMatch(silent) {
   if (isRingOpen()) closeRing();
   const wasCampaign = !!(game && game.camp);
@@ -162,6 +163,7 @@ function leaveMatch(silent) {
   overlay = null; menuScreen = wasCampaign ? 'sBoard' : 'sTitle';
   if (!silent) refreshScreens();
   releaseWake();
+  if (pendingReload) setTimeout(pendingReload, 300);
 }
 
 // ---------------- campaign ----------------
@@ -696,7 +698,21 @@ function boot() {
   }
   refreshScreens();
   requestAnimationFrame(loop);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // look for a new version on every open; once it has installed, reload into it (right away on the
+    // menus, or as soon as the current match ends) so nobody keeps playing an old copy
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      const check = () => reg.update().catch(() => {});
+      check();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || pendingReload) return;
+      pendingReload = () => location.reload();
+      if (!game) pendingReload();
+    });
+  }
   window.__sw = { get game() { return game; }, view, S, profile, R };
 }
 boot();
